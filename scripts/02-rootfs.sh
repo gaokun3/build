@@ -235,10 +235,10 @@ case "$DISTRO" in
       fi
       pacman -Sy --noconfirm --needed arch-install-scripts
       pacstrap -K -c /mnt/target "$@"
-      mkdir -p /mnt/target/tmp/gaokun3-pkgs
-      cp /mnt/gaokun3-pkgs/*.pkg.tar.zst /mnt/target/tmp/gaokun3-pkgs/
-      arch-chroot /mnt/target bash -euo pipefail -c "pacman -U --noconfirm /tmp/gaokun3-pkgs/*.pkg.tar.zst"
-      rm -rf /mnt/target/tmp/gaokun3-pkgs
+      mkdir -p /mnt/target/var/tmp/gaokun3-pkgs
+      cp /mnt/gaokun3-pkgs/*.pkg.tar.zst /mnt/target/var/tmp/gaokun3-pkgs/
+      arch-chroot /mnt/target bash -euo pipefail -c "pacman -U --noconfirm /var/tmp/gaokun3-pkgs/*.pkg.tar.zst"
+      rm -rf /mnt/target/var/tmp/gaokun3-pkgs
       if [[ -f /mnt/target/etc/locale.gen ]]; then
         sed -i -E \
           -e "s/^# *(en_US\.UTF-8 UTF-8)/\1/" \
