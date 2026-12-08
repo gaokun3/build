@@ -50,6 +50,8 @@ gwenview
 okular
 kcalc
 spectacle
+kinfocenter
+plasma-systemmonitor
 kamoso
 gst-plugins-bad
 gst-plugin-pipewire
