@@ -20,3 +20,4 @@ hexagonrpcd
 protection-domain-mapper
 qrtr-tools
 fprintd
+mesa-vulkan-drivers

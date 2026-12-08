@@ -127,7 +127,7 @@ jobs:
 
           ## Build Info
           - **Kernel**: \`${kernel_release}\` (\`${kernel_repo}\` @ \`${kernel_commit}\`, DTB \`${kernel_dtb}\`)
-          - **Userspace Packages**: \`gaokun3/packages\` \`${packages_release}\` (sensors, fingerprint, camera)
+          - **Userspace Packages**: \`gaokun3/packages\` \`${packages_release}\` (sensors, fingerprint, camera, VA-API)
           - **Boot**: \`${bootloader}\` + UKI (\`${boot_format}\`, \`default @saved\`) + \`dracut\`
           - **Partition Layout**: GPT (\`${efi_size_mib} MiB\` FAT32 ESP + \`${root_size_mib} MiB\` ext4 root)
           - **Build Repo Commit**: \`${build_repo_commit}\`

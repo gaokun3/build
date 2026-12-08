@@ -29,7 +29,7 @@ sudo ./build.sh image ubuntu gnome
 Stages:
 
 - `kernel` (`scripts/01-kernel.sh`): Fetches the pinned commit from `gaokun3/linux` (`dev` branch), builds `Image`, modules, and DTB with `gaokun3_defconfig`, and records the actual `kernelrelease`.
-- `rootfs` (`scripts/02-rootfs.sh`): Builds the target rootfs from `packages/<distro>/<desktop>.txt` and installs the pinned sensor/fingerprint/camera packages from `gaokun3/packages`:
+- `rootfs` (`scripts/02-rootfs.sh`): Builds the target rootfs from `packages/<distro>/<desktop>.txt` and installs the pinned sensor/fingerprint/camera/VA-API packages from `gaokun3/packages`:
   - `ubuntu`: Official Ubuntu Base 26.04.1 ARM64 tarball + chroot `apt-get` (default recommends).
   - `debian`: `debootstrap --variant=minbase` for Debian 14 (`forky`) + chroot `apt-get` (default recommends).
   - `fedora`: Official `fedora:45` container (`docker` or `podman`) running `dnf5 --installroot` with mandatory group packages and weak dependencies enabled.

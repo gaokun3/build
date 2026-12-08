@@ -32,3 +32,4 @@ protection-domain-mapper
 qrtr-tools
 iio-sensor-proxy
 fprintd
+mesa-vulkan-drivers
