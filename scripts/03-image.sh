@@ -319,8 +319,8 @@ ukify build \
 
 test -s "$UKI_PATH"
 
-cat > "$MNT/boot/efi/loader/loader.conf" <<EOF
-default ${UKI_FILENAME}
+cat > "$MNT/boot/efi/loader/loader.conf" <<'EOF'
+default @saved
 timeout 5
 console-mode keep
 editor yes
