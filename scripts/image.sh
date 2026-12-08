@@ -145,14 +145,24 @@ install -Dm0755 "$REPO_DIR/board/bluetooth/patch-nvm-bdaddr.py" \
 install -Dm0644 "$REPO_DIR/board/bluetooth/patch-nvm-bdaddr.service" \
   "$MNT/etc/systemd/system/patch-nvm-bdaddr.service"
 
-install -d "$MNT/etc/modprobe.d" "$MNT/etc/modules-load.d" "$MNT/etc/dracut.conf.d" "$MNT/usr/share/gaokun3"
+install -d \
+  "$MNT/etc/modprobe.d" \
+  "$MNT/etc/modules-load.d" \
+  "$MNT/etc/dracut.conf.d" \
+  "$MNT/etc/systemd/system/hexagonrpcd.service.d" \
+  "$MNT/usr/share/gaokun3"
 cp -a "$REPO_DIR/board/modules/modprobe.d/." "$MNT/etc/modprobe.d/"
 cp -a "$REPO_DIR/board/fingerprint/modprobe.d/." "$MNT/etc/modprobe.d/"
 cp -a "$REPO_DIR/board/modules/modules-load.d/." "$MNT/etc/modules-load.d/"
+cp -a "$REPO_DIR/board/sensors/modules-load.d/." "$MNT/etc/modules-load.d/"
 install -Dm0644 "$REPO_DIR/board/dracut/90-gaokun3.conf" \
   "$MNT/etc/dracut.conf.d/90-gaokun3.conf"
+install -Dm0644 "$REPO_DIR/board/sensors/hexagonrpcd.service.d/gaokun3.conf" \
+  "$MNT/etc/systemd/system/hexagonrpcd.service.d/gaokun3.conf"
 rm -rf "$MNT/usr/share/gaokun3/hexagonrpcd-root"
 cp -a "$REPO_DIR/board/sensors/hexagonrpcd-root" "$MNT/usr/share/gaokun3/"
+chown -R root:root "$MNT/usr/share/gaokun3/hexagonrpcd-root"
+chmod -R a+rX "$MNT/usr/share/gaokun3/hexagonrpcd-root"
 
 cat > "$MNT/etc/fstab" <<EOF
 UUID=${ROOT_UUID}  /          ext4  errors=remount-ro,noatime                       0  1
@@ -184,12 +194,11 @@ chroot "$MNT" /usr/bin/env KREL="$KREL" /bin/bash -euo pipefail <<'CHROOT_EOF'
 depmod -a "$KREL"
 
 systemctl enable gdm3.service NetworkManager.service patch-nvm-bdaddr.service
-if [[ -f /usr/lib/systemd/system/ssh.service || -f /etc/systemd/system/ssh.service ]]; then
-  systemctl enable ssh.service
-fi
-if [[ -f /usr/lib/systemd/system/systemd-resolved.service ]]; then
-  systemctl enable systemd-resolved.service
-fi
+for unit in ssh.service systemd-resolved.service qrtr-ns.service pd-mapper.service hexagonrpcd.service; do
+  if [[ -f "/usr/lib/systemd/system/$unit" || -f "/etc/systemd/system/$unit" ]]; then
+    systemctl enable "$unit"
+  fi
+done
 systemctl set-default graphical.target
 
 dracut --force --no-hostonly --kver "$KREL" "/boot/initrd.img-$KREL"

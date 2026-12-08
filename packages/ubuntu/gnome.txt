@@ -12,3 +12,6 @@ fcitx5-pinyin
 openssh-server
 git
 htop
+hexagonrpcd
+protection-domain-mapper
+qrtr-tools
