@@ -180,7 +180,7 @@ mount -t proc proc "$MNT/proc"
 mount -t sysfs sys "$MNT/sys"
 mount -t tmpfs tmpfs "$MNT/run"
 
-chroot "$MNT" /usr/bin/env KREL="$KREL" /bin/bash -euo pipefail <<'CHROOT_EOF'
+chroot "$MNT" /usr/bin/env LC_ALL=C KREL="$KREL" /bin/bash -euo pipefail <<'CHROOT_EOF'
 depmod -a "$KREL"
 
 systemctl enable gdm3.service NetworkManager.service patch-nvm-bdaddr.service

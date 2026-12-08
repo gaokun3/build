@@ -103,11 +103,11 @@ mount -t sysfs sys "$ROOTFS_DIR/sys"
 mount -t tmpfs tmpfs "$ROOTFS_DIR/run"
 
 echo "==> Installing packages from $PKG_LIST (${#PACKAGES[@]} entries)"
-chroot "$ROOTFS_DIR" /usr/bin/env DEBIAN_FRONTEND=noninteractive \
+chroot "$ROOTFS_DIR" /usr/bin/env LC_ALL=C DEBIAN_FRONTEND=noninteractive \
   apt-get update
-chroot "$ROOTFS_DIR" /usr/bin/env DEBIAN_FRONTEND=noninteractive \
+chroot "$ROOTFS_DIR" /usr/bin/env LC_ALL=C DEBIAN_FRONTEND=noninteractive \
   apt-get install -y "${PACKAGES[@]}"
-chroot "$ROOTFS_DIR" /usr/bin/env DEBIAN_FRONTEND=noninteractive \
+chroot "$ROOTFS_DIR" /usr/bin/env LC_ALL=C DEBIAN_FRONTEND=noninteractive \
   apt-get clean
 
 # Remove temporary build-host DNS file and point to systemd-resolved stub if present.
