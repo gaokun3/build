@@ -14,8 +14,8 @@
 - `build.env`: Pinned upstream commits, URLs, checksums, and partition sizes.
 - `scripts/`: Linear stage scripts (`kernel.sh`, `rootfs.sh`, `image.sh`).
 - `packages/<distro>/<desktop>.txt`: Plain, user-editable package lists.
-- `firmware/`: Local Linux kernel firmware files, `SHA256SUMS`, and provenance notes (`README.md`). Keep only required kernel firmware here; do not add Android-only binaries or unverified files.
-- `board/`: Board adaptations grouped by function (`audio/`, `bluetooth/`, `dracut/`, `modules/`) so each can later be packaged independently (DEB/RPM/PKGBUILD).
+- `firmware/`: Local device firmware files, `SHA256SUMS`, and provenance notes (`README.md`). Do not add Android-only userspace binaries or unverified files.
+- `board/`: Board adaptations grouped by function (`audio/`, `bluetooth/`, `dracut/`, `fingerprint/`, `modules/`, `sensors/`) so each can later be packaged independently (DEB/RPM/PKGBUILD).
 
 ## Coding Style
 

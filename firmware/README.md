@@ -1,6 +1,6 @@
-# Local Kernel Firmware
+# Local Firmware
 
-This directory contains only the Linux kernel firmware required by Huawei MateBook E Go (Gaokun3 / SC8280XP), installed under `/usr/lib/firmware/` during `image` assembly after verifying [`SHA256SUMS`](SHA256SUMS).
+This directory contains the device firmware files for Huawei MateBook E Go (Gaokun3 / SC8280XP), verified against [`SHA256SUMS`](SHA256SUMS) and installed under `/usr/lib/firmware/` during `image` assembly.
 
 ## Included Files
 
@@ -11,7 +11,8 @@ This directory contains only the Linux kernel firmware required by Huawei MateBo
 - `qcom/sc8280xp/HUAWEI/gaokun3/{qcadsp,qccdsp,qcslpi,qcvss}8280.mbn`: ADSP, CDSP, SLPI, and Iris/Venus firmware (Huawei Windows driver package)
 - `qcom/sc8280xp/HUAWEI/gaokun3/audioreach-tplg.bin` + `SC8280XP-HUAWEI-GAOKUN3-tplg.bin`: AudioReach topology with 4-channel capture enabled (`audioreach-topology`)
 - `qcom/sc8280xp/HUAWEI/gaokun3/{adspr,adspua,battmgr,cdspr}.jsn`: `pd-mapper` service maps (Huawei Windows driver package)
+- `fingerpr.mbn`, `gaokun3-goodix-cfg.bin`: Fingerprint QSEE TA and Goodix GDIX5125 config template (Huawei Windows driver package; path configured via `board/fingerprint/modprobe.d/gaokun3-fpcmd.conf`)
 
 ## Excluded
 
-Sensor `hexagonrpcd` configs and Android-only userspace components (fingerprint TA/template, face unlock/denoise NPU models, micarray weights, and Android soundfx `.so`) are intentionally excluded from this directory.
+Sensor VFS files (`hexagonrpcd-root`) live under [`board/sensors/`](../board/sensors/). Android-only userspace components (face unlock and denoise NPU models, micarray beamformer weights, and Android soundfx `.so`) are excluded.

@@ -49,9 +49,13 @@ fi
 KREL="$(<"$KREL_FILE")"
 mkdir -p "$ARTIFACTS_DIR"
 
-echo "==> Verifying local kernel firmware"
+echo "==> Verifying local firmware and sensor configs"
 (
   cd "$FW_DIR"
+  sha256sum -c SHA256SUMS >/dev/null
+)
+(
+  cd "$REPO_DIR/board/sensors"
   sha256sum -c SHA256SUMS >/dev/null
 )
 
@@ -120,7 +124,13 @@ rm -rf "$MNT/usr/lib/modules/$KREL"
 cp -a "$KERN_STAGE/usr/lib/modules/$KREL" "$MNT/usr/lib/modules/$KREL"
 
 install -d "$MNT/usr/lib/firmware"
-cp -a "$FW_DIR/ath11k" "$FW_DIR/qca" "$FW_DIR/qcom" "$MNT/usr/lib/firmware/"
+cp -a \
+  "$FW_DIR/ath11k" \
+  "$FW_DIR/qca" \
+  "$FW_DIR/qcom" \
+  "$FW_DIR/fingerpr.mbn" \
+  "$FW_DIR/gaokun3-goodix-cfg.bin" \
+  "$MNT/usr/lib/firmware/"
 
 echo "==> Installing Gaokun3 board configuration"
 install -Dm0644 "$REPO_DIR/board/audio/sc8280xp.conf" \
@@ -135,11 +145,14 @@ install -Dm0755 "$REPO_DIR/board/bluetooth/patch-nvm-bdaddr.py" \
 install -Dm0644 "$REPO_DIR/board/bluetooth/patch-nvm-bdaddr.service" \
   "$MNT/etc/systemd/system/patch-nvm-bdaddr.service"
 
-install -d "$MNT/etc/modprobe.d" "$MNT/etc/modules-load.d" "$MNT/etc/dracut.conf.d"
+install -d "$MNT/etc/modprobe.d" "$MNT/etc/modules-load.d" "$MNT/etc/dracut.conf.d" "$MNT/usr/share/gaokun3"
 cp -a "$REPO_DIR/board/modules/modprobe.d/." "$MNT/etc/modprobe.d/"
+cp -a "$REPO_DIR/board/fingerprint/modprobe.d/." "$MNT/etc/modprobe.d/"
 cp -a "$REPO_DIR/board/modules/modules-load.d/." "$MNT/etc/modules-load.d/"
 install -Dm0644 "$REPO_DIR/board/dracut/90-gaokun3.conf" \
   "$MNT/etc/dracut.conf.d/90-gaokun3.conf"
+rm -rf "$MNT/usr/share/gaokun3/hexagonrpcd-root"
+cp -a "$REPO_DIR/board/sensors/hexagonrpcd-root" "$MNT/usr/share/gaokun3/"
 
 cat > "$MNT/etc/fstab" <<EOF
 UUID=${ROOT_UUID}  /          ext4  errors=remount-ro,noatime                       0  1
