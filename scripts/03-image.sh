@@ -164,9 +164,11 @@ rsync -rlptD --chown=root:root --chmod=Du=rwx,Dgo=rx,Fa+rX,Fgo-w \
 install -Dm0644 "$REPO_DIR/board/camera/configuration.yaml" \
   "$MNT/etc/libcamera/configuration.yaml"
 
-# Sensors (SLPI hexagonrpcd root + systemd drop-in)
+# Sensors (SLPI hexagonrpcd root + systemd drop-in + udev accel rule)
 install -Dm0644 "$REPO_DIR/board/sensors/hexagonrpcd-gaokun3.conf" \
   "$MNT/etc/systemd/system/hexagonrpcd.service.d/gaokun3.conf"
+install -Dm0644 "$REPO_DIR/board/sensors/99-gaokun3-sensors.rules" \
+  "$MNT/etc/udev/rules.d/99-gaokun3-sensors.rules"
 install -d "$MNT/usr/share/gaokun3/hexagonrpcd-root"
 rsync -rlptD --chown=root:root --chmod=Du=rwx,Dgo=rx,Fa+rX,Fgo-w \
   "$REPO_DIR/board/sensors/hexagonrpcd-root/" "$MNT/usr/share/gaokun3/hexagonrpcd-root/"
@@ -272,6 +274,19 @@ systemctl enable NetworkManager.service patch-nvm-bdaddr.service
 for unit in ssh.service sshd.service bluetooth.service firewalld.service tuned.service systemd-resolved.service qrtr-ns.service pd-mapper.service hexagonrpcd.service; do
   if [[ ( -f "/usr/lib/systemd/system/$unit" && ! -L "/usr/lib/systemd/system/$unit" ) || ( -f "/etc/systemd/system/$unit" && ! -L "/etc/systemd/system/$unit" ) ]]; then
     systemctl enable "$unit"
+  fi
+done
+# Desktop images use NetworkManager; mask wait-online / chrony-wait so
+# first-boot systemd preset-all cannot re-enable them and stall boot.
+for unit in systemd-networkd-wait-online.service chrony-wait.service; do
+  if [[ -f "/usr/lib/systemd/system/$unit" || -f "/etc/systemd/system/$unit" ]]; then
+    systemctl mask "$unit" || true
+  fi
+done
+# SC8280XP has no discrete TPM2; avoid noisy pcrlock failures on boot.
+for unit in systemd-pcrlock-firmware-code.service systemd-pcrlock-firmware-config.service systemd-pcrlock-make-policy.service; do
+  if [[ -f "/usr/lib/systemd/system/$unit" ]]; then
+    systemctl mask "$unit" || true
   fi
 done
 systemctl set-default graphical.target

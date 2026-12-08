@@ -313,12 +313,16 @@ chroot "$ROOTFS_DIR" /usr/bin/env LC_ALL=C DEBIAN_FRONTEND=noninteractive \
   '
 rm -rf "$ROOTFS_DIR/tmp/gaokun3-pkgs"
 
-if [[ "$DISTRO" == "debian" && -f "$ROOTFS_DIR/etc/locale.gen" ]]; then
+if [[ ( "$DISTRO" == "debian" || "$DISTRO" == "ubuntu" ) && -f "$ROOTFS_DIR/etc/locale.gen" ]]; then
   sed -i -E \
     -e 's/^# *(en_US\.UTF-8 UTF-8)/\1/' \
     -e 's/^# *(zh_CN\.UTF-8 UTF-8)/\1/' \
     "$ROOTFS_DIR/etc/locale.gen"
   chroot "$ROOTFS_DIR" /usr/bin/env LC_ALL=C locale-gen
+  # Seed a non-empty default locale so Ubuntu accountsservice SetLanguage()
+  # finds a valid FormatsLocale fallback during gnome-initial-setup.
+  printf 'LANG=en_US.UTF-8\n' > "$ROOTFS_DIR/etc/default/locale"
+  printf 'LANG=en_US.UTF-8\n' > "$ROOTFS_DIR/etc/locale.conf"
 fi
 
 chroot "$ROOTFS_DIR" /usr/bin/env LC_ALL=C DEBIAN_FRONTEND=noninteractive \
