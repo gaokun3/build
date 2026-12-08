@@ -152,6 +152,10 @@ install -Dm0755 "$REPO_DIR/board/bluetooth/patch-nvm-bdaddr.py" \
 install -Dm0644 "$REPO_DIR/board/bluetooth/patch-nvm-bdaddr.service" \
   "$MNT/etc/systemd/system/patch-nvm-bdaddr.service"
 
+# Wi-Fi (stable per-SSID MAC for ath11k_pci across reboots)
+install -Dm0644 "$REPO_DIR/board/network/10-gaokun3-wifi-mac.conf" \
+  "$MNT/etc/NetworkManager/conf.d/10-gaokun3-wifi-mac.conf"
+
 # Initramfs, kernel modules, and fprintd drop-in
 install -Dm0644 "$REPO_DIR/board/dracut/90-gaokun3.conf" \
   "$MNT/etc/dracut.conf.d/90-gaokun3.conf"
