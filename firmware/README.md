@@ -1,30 +1,17 @@
-# Firmware Sources and Scope
+# Local Kernel Firmware
 
-This repository does not store binary firmware blobs. During `image` assembly, `scripts/image.sh` fetches only the kernel firmware listed in [`manifest.tsv`](manifest.tsv) from [`gaokun3-dev/android_vendor_huawei_gaokun3`](https://github.com/gaokun3-dev/android_vendor_huawei_gaokun3) at the commit pinned in `build.env`, verifies each file's SHA-256 checksum, and installs it under `/usr/lib/firmware/`.
+This directory contains only the Linux kernel firmware required by Huawei MateBook E Go (Gaokun3 / SC8280XP), installed under `/usr/lib/firmware/` during `image` assembly after verifying [`SHA256SUMS`](SHA256SUMS).
 
-Upstream provenance and extraction details are documented in [`gaokun3-dev/android_device_huawei_gaokun3`](https://github.com/gaokun3-dev/android_device_huawei_gaokun3) (`firmware/README.md`, `hexagonrpcd-root/README.md`, `proprietary-files.txt`).
+## Included Files
 
-## Classification of Upstream Vendor Files
+- `qcom/a660_{sqe.fw,gmu.bin}`: Adreno 690 GPU/GMU microcode (`linux-firmware`)
+- `qcom/sc8280xp/HUAWEI/gaokun3/qcdxkmsuc8280.mbn`: GPU zap shader (Huawei Windows driver package)
+- `qca/wcnhpbtfw21.tlv`, `qca/wcnhpnv21g.bin`: WCN6855 Bluetooth firmware/NVM (`linux-firmware`)
+- `ath11k/WCN6855/hw2.0/{amss,board-2,m3,regdb}.bin` + `hw2.1 -> hw2.0`: WCN6855 Wi-Fi firmware (`linux-firmware`; `board-2.bin` includes the `qmi-chip-id=18` `HW_GK3` alias)
+- `qcom/sc8280xp/HUAWEI/gaokun3/{qcadsp,qccdsp,qcslpi,qcvss}8280.mbn`: ADSP, CDSP, SLPI, and Iris/Venus firmware (Huawei Windows driver package)
+- `qcom/sc8280xp/HUAWEI/gaokun3/audioreach-tplg.bin` + `SC8280XP-HUAWEI-GAOKUN3-tplg.bin`: AudioReach topology with 4-channel capture enabled (`audioreach-topology`)
+- `qcom/sc8280xp/HUAWEI/gaokun3/{adspr,adspua,battmgr,cdspr}.jsn`: `pd-mapper` service maps (Huawei Windows driver package)
 
-1. **Kernel firmware (installed by default — see `manifest.tsv`)**
-   - Adreno 690 GPU microcode (`qcom/a660_{sqe.fw,gmu.bin}`) and zap shader (`qcom/sc8280xp/HUAWEI/gaokun3/qcdxkmsuc8280.mbn`)
-   - WCN6855 Bluetooth (`qca/wcnhpbtfw21.tlv`, `qca/wcnhpnv21g.bin`)
-   - WCN6855 Wi-Fi (`ath11k/WCN6855/hw2.0/{amss,board-2,m3,regdb}.bin`, plus `hw2.1 -> hw2.0` symlink; `board-2.bin` includes the `qmi-chip-id=18` alias for `HW_GK3`)
-   - SC8280XP remoteprocs and video codec (`qcom/sc8280xp/HUAWEI/gaokun3/{qcadsp,qccdsp,qcslpi,qcvss}8280.mbn`)
-   - AudioReach topology (`qcom/sc8280xp/HUAWEI/gaokun3/audioreach-tplg.bin`, plus `SC8280XP-HUAWEI-GAOKUN3-tplg.bin` symlink)
-   - `pd-mapper` service maps (`qcom/sc8280xp/HUAWEI/gaokun3/{adspr,adspua,battmgr,cdspr}.jsn`)
+## Excluded
 
-2. **Sensor configuration (not installed yet)**
-   - `proprietary/vendor/etc/hexagonrpcd-root/` (`dsp/sdsp/RSCS.bin`, `sensors/sns_reg.conf`, `sensors/config/*.json`, `socinfo/*`)
-   - Used by `hexagonrpcd` to serve SLPI sensor configs. Kept separate from kernel firmware until Linux desktop sensor integration is added.
-
-3. **Android-only and excluded files (never installed in Linux desktop images)**
-   - `proprietary/vendor/firmware/fingerpr.mbn` and `gaokun3-goodix-cfg.bin` (Android fingerprint HAL / TA)
-   - `proprietary/vendor/etc/gaokun3-face/` (Android face unlock models)
-   - `proprietary/vendor/etc/gk3denoise/` (Android noise suppression model)
-   - `proprietary/vendor/etc/micarray/hdrec_bf_data.bin` (Android micarray beamformer weights)
-   - `proprietary/vendor/lib64/soundfx/libhw_histen_processing.so` (Android Bionic shared library)
-
-## Redistribution Policy
-
-Files whose redistribution license is not confirmed must not be committed to this repository or published in public release artifacts.
+Sensor `hexagonrpcd` configs and Android-only userspace components (fingerprint TA/template, face unlock/denoise NPU models, micarray weights, and Android soundfx `.so`) are intentionally excluded from this directory.

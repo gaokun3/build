@@ -29,15 +29,15 @@ Stages:
 
 - `kernel`: Fetches the pinned commit from `gaokun3-dev/linux`, builds `Image`, modules, and DTB with `gaokun3_defconfig`, and records the actual `kernelrelease`.
 - `rootfs`: Downloads and verifies official Ubuntu Base 26.04.1 ARM64, then installs packages from `packages/ubuntu/gnome.txt` inside chroot with default APT recommends.
-- `image`: Fetches and verifies kernel firmware from `firmware/manifest.tsv`, creates a GPT disk image (`1 GiB` FAT32 ESP + `11 GiB` ext4 root), applies `board/` adaptations, generates the initramfs with `dracut`, builds a UKI (`EFI/Linux/ubuntu-<kernelrelease>.efi`) for `systemd-boot`, and compresses the image.
+- `image`: Verifies local kernel firmware in `firmware/` against `firmware/SHA256SUMS`, creates a GPT disk image (`1 GiB` FAT32 ESP + `11 GiB` ext4 root), applies `board/` adaptations, generates the initramfs with `dracut`, builds a UKI (`EFI/Linux/ubuntu-<kernelrelease>.efi`) for `systemd-boot`, and compresses the image.
 
 `image` only touches newly created image files; it never modifies host disks or EFI NVRAM. Local runs and `.github/workflows/build-ubuntu-gnome.yml` execute the same `./build.sh` commands.
 
 ## Configuration
 
-- `build.env`: Pins kernel repo/commit/DTB, firmware repo/commit, Ubuntu Base URL/SHA-256, and partition sizes.
+- `build.env`: Pins kernel repo/commit/DTB, Ubuntu Base URL/SHA-256, and partition sizes.
 - `packages/ubuntu/gnome.txt`: Editable package list for the Ubuntu GNOME rootfs.
-- `firmware/manifest.tsv`: Verified list of kernel firmware files fetched on demand (see [`firmware/README.md`](firmware/README.md)).
+- `firmware/`: Local kernel firmware files and `SHA256SUMS` (see [`firmware/README.md`](firmware/README.md)).
 - `board/`: Feature-organized board configuration (`audio/`, `bluetooth/`, `dracut/`, `modules/`).
 - Optional environment variables:
   - `WORKDIR`: Output and cache directory (default: `./out`).

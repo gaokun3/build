@@ -23,7 +23,7 @@ if [[ "$(uname -s)" != "Linux" || "$(uname -m)" != "aarch64" ]]; then
   exit 1
 fi
 
-for cmd in parted losetup mkfs.vfat mkfs.ext4 blkid rsync curl sha256sum ukify zstd chroot mount umount; do
+for cmd in parted losetup mkfs.vfat mkfs.ext4 blkid rsync sha256sum ukify zstd chroot mount umount; do
   command -v "$cmd" >/dev/null 2>&1 || { echo "Missing required tool: $cmd" >&2; exit 1; }
 done
 
@@ -34,9 +34,8 @@ WORKDIR="$(cd -- "$WORKDIR" && pwd)"
 KERN_STAGE="$WORKDIR/kernel/install"
 KREL_FILE="$WORKDIR/kernel/kernelrelease"
 ROOTFS_DIR="$WORKDIR/rootfs/${DISTRO}-${DESKTOP}"
-FW_CACHE="$WORKDIR/cache/firmware/$FIRMWARE_COMMIT"
+FW_DIR="$REPO_DIR/firmware"
 ARTIFACTS_DIR="$WORKDIR/artifacts"
-FW_MANIFEST="$REPO_DIR/firmware/manifest.tsv"
 
 if [[ ! -f "$KREL_FILE" || ! -d "$KERN_STAGE" ]]; then
   echo "Kernel build not found. Run './build.sh kernel' first." >&2
@@ -48,19 +47,13 @@ if [[ ! -d "$ROOTFS_DIR/etc" ]]; then
 fi
 
 KREL="$(<"$KREL_FILE")"
-mkdir -p "$FW_CACHE" "$ARTIFACTS_DIR"
+mkdir -p "$ARTIFACTS_DIR"
 
-echo "==> Fetching and verifying kernel firmware ($FIRMWARE_COMMIT)"
-while IFS=$'\t' read -r vendor_path install_path expected_sha256 _source _notes || [[ -n "${vendor_path:-}" ]]; do
-  [[ -z "$vendor_path" || "$vendor_path" == \#* ]] && continue
-  cached_file="$FW_CACHE/$vendor_path"
-  mkdir -p "$(dirname "$cached_file")"
-  if [[ ! -f "$cached_file" ]] || ! printf '%s  %s\n' "$expected_sha256" "$cached_file" | sha256sum -c - >/dev/null 2>&1; then
-    rm -f "$cached_file"
-    curl -fsSL -o "$cached_file" "${FIRMWARE_REPO}/raw/${FIRMWARE_COMMIT}/${vendor_path}"
-  fi
-  printf '%s  %s\n' "$expected_sha256" "$cached_file" | sha256sum -c - >/dev/null
-done < "$FW_MANIFEST"
+echo "==> Verifying local kernel firmware"
+(
+  cd "$FW_DIR"
+  sha256sum -c SHA256SUMS >/dev/null
+)
 
 IMAGE_NAME="${DISTRO}-${UBUNTU_VERSION}-${DESKTOP}-gaokun3-${KREL}"
 IMAGE_RAW="$ARTIFACTS_DIR/${IMAGE_NAME}.img"
@@ -126,14 +119,8 @@ install -m 0644 "$KERN_STAGE/usr/lib/linux-image-$KREL/$KERNEL_DTB" \
 rm -rf "$MNT/usr/lib/modules/$KREL"
 cp -a "$KERN_STAGE/usr/lib/modules/$KREL" "$MNT/usr/lib/modules/$KREL"
 
-while IFS=$'\t' read -r vendor_path install_path _sha256 _source _notes || [[ -n "${vendor_path:-}" ]]; do
-  [[ -z "$vendor_path" || "$vendor_path" == \#* ]] && continue
-  install -Dm0644 "$FW_CACHE/$vendor_path" "$MNT/usr/lib/firmware/$install_path"
-done < "$FW_MANIFEST"
-
-ln -sfn hw2.0 "$MNT/usr/lib/firmware/ath11k/WCN6855/hw2.1"
-ln -sfn HUAWEI/gaokun3/audioreach-tplg.bin \
-  "$MNT/usr/lib/firmware/qcom/sc8280xp/SC8280XP-HUAWEI-GAOKUN3-tplg.bin"
+install -d "$MNT/usr/lib/firmware"
+cp -a "$FW_DIR/ath11k" "$FW_DIR/qca" "$FW_DIR/qcom" "$MNT/usr/lib/firmware/"
 
 echo "==> Installing Gaokun3 board configuration"
 install -Dm0644 "$REPO_DIR/board/audio/sc8280xp.conf" \
@@ -269,8 +256,7 @@ kernel_commit=${KERNEL_COMMIT}
 kernel_defconfig=${KERNEL_DEFCONFIG}
 kernel_release=${KREL}
 kernel_dtb=${KERNEL_DTB}
-firmware_repo=${FIRMWARE_REPO}
-firmware_commit=${FIRMWARE_COMMIT}
+firmware_source=local
 bootloader=systemd-boot
 boot_format=uki
 uki_entry=EFI/Linux/${UKI_FILENAME}
