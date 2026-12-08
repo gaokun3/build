@@ -48,7 +48,7 @@ jobs:
             out/kernel/install
             out/kernel/kernelrelease
             out/kernel/commit
-          key: kernel-arm64-${{ env.KERNEL_COMMIT }}-${{ hashFiles('scripts/kernel.sh') }}
+          key: kernel-arm64-${{ env.KERNEL_COMMIT }}-${{ hashFiles('scripts/01-kernel.sh') }}
 
       - name: Restore ccache
         if: steps.kernel-cache.outputs.cache-hit != 'true'

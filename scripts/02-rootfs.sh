@@ -80,9 +80,13 @@ case "$DISTRO" in
   debian)
     DEBIAN_KEYRING="/usr/share/keyrings/debian-archive-keyring.gpg"
     [[ -r "$DEBIAN_KEYRING" ]] || { echo "Missing Debian keyring: $DEBIAN_KEYRING" >&2; exit 1; }
+    DEBIAN_SCRIPT=""
+    if [[ ! -e "/usr/share/debootstrap/scripts/$DEBIAN_SUITE" ]]; then
+      DEBIAN_SCRIPT="/usr/share/debootstrap/scripts/sid"
+    fi
     echo "==> Bootstrapping Debian ${DEBIAN_VERSION} (${DEBIAN_SUITE}) ARM64 into $ROOTFS_DIR"
     debootstrap --arch=arm64 --variant=minbase --keyring="$DEBIAN_KEYRING" \
-      "$DEBIAN_SUITE" "$ROOTFS_DIR" "$DEBIAN_MIRROR"
+      "$DEBIAN_SUITE" "$ROOTFS_DIR" "$DEBIAN_MIRROR" ${DEBIAN_SCRIPT:+"$DEBIAN_SCRIPT"}
     ;;
 esac
 

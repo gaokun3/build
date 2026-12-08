@@ -12,7 +12,7 @@
 
 - `build.sh`: Single CLI entry point (`kernel`, `rootfs`, `image`), shared by local builds and GitHub Actions.
 - `build.env`: Pinned upstream commits, URLs, checksums, and partition sizes.
-- `scripts/`: Linear stage scripts (`kernel.sh`, `rootfs.sh`, `image.sh`).
+- `scripts/`: Linear stage scripts (`01-kernel.sh`, `02-rootfs.sh`, `03-image.sh`).
 - `packages/<distro>/<desktop>.txt`: Plain, user-editable package lists.
 - `firmware/`: Local device firmware files, `SHA256SUMS`, and provenance notes (`README.md`). Do not add Android-only userspace binaries or unverified files.
 - `board/`: Shallow, feature-organized board configurations (`audio/`, `bluetooth/`, `dracut/`, `fingerprint/`, `firstboot/`, `modules/`, `sddm/`, `sensors/`) so files are easy to edit and each feature can later be packaged independently (DEB/RPM/PKGBUILD).

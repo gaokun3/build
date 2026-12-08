@@ -9,6 +9,6 @@ This directory contains the SLPI sensor VFS files and systemd drop-in for `hexag
 - `hexagonrpcd-root/socinfo/*`: SoC/platform identity files
 - `hexagonrpcd-gaokun3.conf`: Systemd drop-in installed to `/etc/systemd/system/hexagonrpcd.service.d/gaokun3.conf` (`/dev/fastrpc-sdsp`, `sdsp`, `-s`, `-R /usr/share/gaokun3/hexagonrpcd-root`)
 
-During `image` assembly, `scripts/image.sh` verifies [`SHA256SUMS`](SHA256SUMS), installs `hexagonrpcd-root/` to `/usr/share/gaokun3/hexagonrpcd-root/`, installs the drop-in, and enables `qrtr-ns.service`, `pd-mapper.service`, and `hexagonrpcd.service` when installed (`fastrpc` is autoloaded via `board/modules/modules-load.d/sensors.conf`).
+During `image` assembly, `scripts/03-image.sh` verifies [`SHA256SUMS`](SHA256SUMS), installs `hexagonrpcd-root/` to `/usr/share/gaokun3/hexagonrpcd-root/`, installs the drop-in, and enables `qrtr-ns.service`, `pd-mapper.service`, and `hexagonrpcd.service` when installed (`fastrpc` is autoloaded via `board/modules/modules-load.d/sensors.conf`).
 
 On first boot, check `journalctl -u hexagonrpcd` and `qrtr-lookup` to verify SLPI sensor registration. Desktop rotation and ambient light integration (SSC to `net.hadess.SensorProxy`) will be added here in a follow-up step.

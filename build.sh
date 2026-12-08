@@ -19,15 +19,15 @@ EOF
 case "${1:-help}" in
   kernel)
     [[ $# -eq 1 ]] || { usage >&2; exit 2; }
-    exec bash "$REPO_DIR/scripts/kernel.sh"
+    exec bash "$REPO_DIR/scripts/01-kernel.sh"
     ;;
   rootfs)
     [[ $# -eq 3 ]] || { usage >&2; exit 2; }
-    exec bash "$REPO_DIR/scripts/rootfs.sh" "$2" "$3"
+    exec bash "$REPO_DIR/scripts/02-rootfs.sh" "$2" "$3"
     ;;
   image)
     [[ $# -eq 3 ]] || { usage >&2; exit 2; }
-    exec bash "$REPO_DIR/scripts/image.sh" "$2" "$3"
+    exec bash "$REPO_DIR/scripts/03-image.sh" "$2" "$3"
     ;;
   help|--help|-h)
     usage
