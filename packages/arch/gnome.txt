@@ -34,6 +34,8 @@ gdm
 gnome-shell
 gnome-session
 gnome-control-center
+gnome-tweaks
+gnome-extensions-app
 gnome-initial-setup
 gnome-backgrounds
 gnome-keyring

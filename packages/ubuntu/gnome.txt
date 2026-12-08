@@ -4,6 +4,8 @@
 ubuntu-minimal
 ubuntu-standard
 ubuntu-desktop-minimal
+gnome-tweaks
+gnome-shell-extension-prefs
 systemd-boot-efi
 language-pack-gnome-zh-hans
 ibus-libpinyin

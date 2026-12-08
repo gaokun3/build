@@ -18,6 +18,8 @@ fedora-workstation-backgrounds
 gnome-shell-extension-background-logo
 gdm
 gnome-initial-setup
+gnome-tweaks
+gnome-extensions-app
 gvfs-mtp
 gvfs-smb
 loupe
