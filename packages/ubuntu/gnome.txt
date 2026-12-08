@@ -17,3 +17,4 @@ protection-domain-mapper
 qrtr-tools
 fprintd
 mesa-vulkan-drivers
+gstreamer1.0-plugins-bad
