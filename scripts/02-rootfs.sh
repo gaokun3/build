@@ -237,7 +237,7 @@ case "$DISTRO" in
       pacstrap -K -c /mnt/target "$@"
       mkdir -p /mnt/target/tmp/gaokun3-pkgs
       cp /mnt/gaokun3-pkgs/*.pkg.tar.zst /mnt/target/tmp/gaokun3-pkgs/
-      arch-chroot /mnt/target pacman -U --noconfirm /tmp/gaokun3-pkgs/*.pkg.tar.zst
+      arch-chroot /mnt/target bash -euo pipefail -c "pacman -U --noconfirm /tmp/gaokun3-pkgs/*.pkg.tar.zst"
       rm -rf /mnt/target/tmp/gaokun3-pkgs
       if [[ -f /mnt/target/etc/locale.gen ]]; then
         sed -i -E \

@@ -152,11 +152,9 @@ install -Dm0755 "$REPO_DIR/board/bluetooth/patch-nvm-bdaddr.py" \
 install -Dm0644 "$REPO_DIR/board/bluetooth/patch-nvm-bdaddr.service" \
   "$MNT/etc/systemd/system/patch-nvm-bdaddr.service"
 
-# Initramfs, kernel modules, and fingerprint firmware paths + fprintd drop-in
+# Initramfs, kernel modules, and fprintd drop-in
 install -Dm0644 "$REPO_DIR/board/dracut/90-gaokun3.conf" \
   "$MNT/etc/dracut.conf.d/90-gaokun3.conf"
-install -Dm0644 "$REPO_DIR/board/fingerprint/gaokun3-fpcmd.conf" \
-  "$MNT/etc/modprobe.d/gaokun3-fpcmd.conf"
 install -Dm0644 "$REPO_DIR/board/fingerprint/10-gaokun.conf" \
   "$MNT/etc/systemd/system/fprintd.service.d/10-gaokun.conf"
 rsync -rlptD --chown=root:root --chmod=Du=rwx,Dgo=rx,Fa+rX,Fgo-w \
