@@ -112,7 +112,7 @@ rsync -aHAX --numeric-ids \
 chown root:root "$MNT"
 chmod 0755 "$MNT"
 
-echo "==> Installing kernel ($KREL), firmware, and board overlays"
+echo "==> Installing kernel ($KREL) and firmware"
 rm -rf "$MNT/usr/lib/modules/$KREL"
 rsync -rlptD --chown=root:root --chmod=Du=rwx,Dgo=rx,Fa+rX,Fgo-w \
   "$KERN_STAGE/" "$MNT/"
@@ -122,10 +122,37 @@ rsync -rlptD --chown=root:root --chmod=Du=rwx,Dgo=rx,Fa+rX,Fgo-w \
   --exclude='/README.md' --exclude='/SHA256SUMS' \
   "$FW_DIR/" "$MNT/usr/lib/firmware/"
 
-for overlay in "$REPO_DIR"/board/*/rootfs; do
-  rsync -rlptD --chown=root:root --chmod=Du=rwx,Dgo=rx,Fa+rX,Fgo-w \
-    "$overlay/" "$MNT/"
-done
+echo "==> Installing Gaokun3 board configuration"
+# Audio (ALSA UCM2 + WirePlumber soft-mixer)
+install -d "$MNT/usr/share/alsa/ucm2/Qualcomm/sc8280xp" "$MNT/etc/wireplumber/wireplumber.conf.d"
+install -m 0644 \
+  "$REPO_DIR/board/audio/sc8280xp.conf" \
+  "$REPO_DIR/board/audio/HUAWEI-Gaokun3.conf" \
+  "$REPO_DIR/board/audio/HUAWEI-Gaokun3-HiFi.conf" \
+  "$MNT/usr/share/alsa/ucm2/Qualcomm/sc8280xp/"
+install -m 0644 "$REPO_DIR/board/audio/51-gaokun-audio.conf" \
+  "$MNT/etc/wireplumber/wireplumber.conf.d/51-gaokun-audio.conf"
+
+# Bluetooth (per-device BDADDR patcher)
+install -Dm0755 "$REPO_DIR/board/bluetooth/patch-nvm-bdaddr.py" \
+  "$MNT/usr/local/bin/patch-nvm-bdaddr.py"
+install -Dm0644 "$REPO_DIR/board/bluetooth/patch-nvm-bdaddr.service" \
+  "$MNT/etc/systemd/system/patch-nvm-bdaddr.service"
+
+# Initramfs, kernel modules, and fingerprint firmware paths
+install -Dm0644 "$REPO_DIR/board/dracut/90-gaokun3.conf" \
+  "$MNT/etc/dracut.conf.d/90-gaokun3.conf"
+install -Dm0644 "$REPO_DIR/board/fingerprint/gaokun3-fpcmd.conf" \
+  "$MNT/etc/modprobe.d/gaokun3-fpcmd.conf"
+rsync -rlptD --chown=root:root --chmod=Du=rwx,Dgo=rx,Fa+rX,Fgo-w \
+  "$REPO_DIR/board/modules/" "$MNT/etc/"
+
+# Sensors (SLPI hexagonrpcd root + systemd drop-in)
+install -Dm0644 "$REPO_DIR/board/sensors/hexagonrpcd-gaokun3.conf" \
+  "$MNT/etc/systemd/system/hexagonrpcd.service.d/gaokun3.conf"
+install -d "$MNT/usr/share/gaokun3/hexagonrpcd-root"
+rsync -rlptD --chown=root:root --chmod=Du=rwx,Dgo=rx,Fa+rX,Fgo-w \
+  "$REPO_DIR/board/sensors/hexagonrpcd-root/" "$MNT/usr/share/gaokun3/hexagonrpcd-root/"
 
 cat > "$MNT/etc/fstab" <<EOF
 UUID=${ROOT_UUID}  /          ext4  errors=remount-ro,noatime                       0  1

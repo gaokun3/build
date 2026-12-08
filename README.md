@@ -38,7 +38,7 @@ Stages:
 - `build.env`: Pins kernel repo/commit/DTB/cmdline, Ubuntu Base URL/SHA-256, and partition sizes.
 - `packages/ubuntu/gnome.txt`: Editable package list for the Ubuntu GNOME rootfs.
 - `firmware/`: Local firmware files and `SHA256SUMS` (see [`firmware/README.md`](firmware/README.md)).
-- `board/`: Feature-organized rootfs overlays (`board/<feature>/rootfs/` mirrored directly into `/` for `audio`, `bluetooth`, `dracut`, `fingerprint`, `modules`, `sensors`).
+- `board/`: Feature-organized board configuration (`audio/`, `bluetooth/`, `dracut/`, `fingerprint/`, `modules/`, `sensors/`).
 - Optional environment variables:
   - `WORKDIR`: Output and cache directory (default: `./out`).
   - `JOBS`: Parallel build jobs for `kernel` (default: `nproc`).
