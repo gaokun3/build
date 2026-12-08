@@ -60,5 +60,5 @@ jobs:
           name: ubuntu-gnome-gaokun3
           path: |
             out/artifacts/*.img.zst
-            out/artifacts/SHA256SUMS
+            out/artifacts/*.sha256
             out/artifacts/*.manifest.txt

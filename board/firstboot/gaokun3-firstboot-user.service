@@ -1,0 +1,19 @@
+[Unit]
+Description=Create initial user account on first boot
+After=local-fs.target systemd-vconsole-setup.service
+Before=display-manager.service sddm.service getty@tty1.service
+ConditionPathExists=/usr/local/sbin/gaokun3-firstboot-user
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/gaokun3-firstboot-user
+StandardInput=tty
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+
+[Install]
+WantedBy=graphical.target

@@ -8,13 +8,13 @@ REPO_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 DISTRO="${1:-}"
 DESKTOP="${2:-}"
 
-if [[ "$DISTRO" != "ubuntu" || "$DESKTOP" != "gnome" ]]; then
-  echo "Currently only 'ubuntu gnome' is supported (got: '$DISTRO' '$DESKTOP')." >&2
+if [[ "$DISTRO" != "ubuntu" || ( "$DESKTOP" != "gnome" && "$DESKTOP" != "kde" ) ]]; then
+  echo "Currently only 'ubuntu gnome' and 'ubuntu kde' are supported (got: '$DISTRO' '$DESKTOP')." >&2
   exit 2
 fi
 
 if [[ "$EUID" -ne 0 ]]; then
-  echo "Please run as root: sudo ./build.sh rootfs ubuntu gnome" >&2
+  echo "Please run as root: sudo ./build.sh rootfs $DISTRO $DESKTOP" >&2
   exit 1
 fi
 

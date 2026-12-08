@@ -8,13 +8,13 @@ REPO_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 DISTRO="${1:-}"
 DESKTOP="${2:-}"
 
-if [[ "$DISTRO" != "ubuntu" || "$DESKTOP" != "gnome" ]]; then
-  echo "Currently only 'ubuntu gnome' is supported (got: '$DISTRO' '$DESKTOP')." >&2
+if [[ "$DISTRO" != "ubuntu" || ( "$DESKTOP" != "gnome" && "$DESKTOP" != "kde" ) ]]; then
+  echo "Currently only 'ubuntu gnome' and 'ubuntu kde' are supported (got: '$DISTRO' '$DESKTOP')." >&2
   exit 2
 fi
 
 if [[ "$EUID" -ne 0 ]]; then
-  echo "Please run as root: sudo ./build.sh image ubuntu gnome" >&2
+  echo "Please run as root: sudo ./build.sh image $DISTRO $DESKTOP" >&2
   exit 1
 fi
 
@@ -42,7 +42,7 @@ if [[ ! -f "$KREL_FILE" || ! -d "$KERN_STAGE" ]]; then
   exit 1
 fi
 if [[ ! -d "$ROOTFS_DIR/etc" ]]; then
-  echo "Rootfs not found. Run 'sudo ./build.sh rootfs ubuntu gnome' first." >&2
+  echo "Rootfs not found. Run 'sudo ./build.sh rootfs $DISTRO $DESKTOP' first." >&2
   exit 1
 fi
 
@@ -63,7 +63,7 @@ IMAGE_NAME="${DISTRO}-${UBUNTU_VERSION}-${DESKTOP}-gaokun3-${KREL}"
 IMAGE_RAW="$ARTIFACTS_DIR/${IMAGE_NAME}.img"
 IMAGE_ZST="${IMAGE_RAW}.zst"
 MANIFEST_FILE="$ARTIFACTS_DIR/${IMAGE_NAME}.manifest.txt"
-SHA256_FILE="$ARTIFACTS_DIR/SHA256SUMS"
+SHA256_FILE="$ARTIFACTS_DIR/${IMAGE_NAME}.sha256"
 
 # Partition layout: 1 MiB GPT header + 1 GiB FAT32 ESP + 11 GiB ext4 root + 1 MiB backup GPT.
 EFI_END_MIB=$((1 + EFI_PART_SIZE_MIB))
@@ -155,6 +155,14 @@ install -d "$MNT/usr/share/gaokun3/hexagonrpcd-root"
 rsync -rlptD --chown=root:root --chmod=Du=rwx,Dgo=rx,Fa+rX,Fgo-w \
   "$REPO_DIR/board/sensors/hexagonrpcd-root/" "$MNT/usr/share/gaokun3/hexagonrpcd-root/"
 
+# KDE has no built-in first-boot user wizard on Ubuntu 26.04; prompt on tty1 before SDDM.
+if [[ "$DESKTOP" == "kde" ]]; then
+  install -Dm0755 "$REPO_DIR/board/firstboot/gaokun3-firstboot-user" \
+    "$MNT/usr/local/sbin/gaokun3-firstboot-user"
+  install -Dm0644 "$REPO_DIR/board/firstboot/gaokun3-firstboot-user.service" \
+    "$MNT/etc/systemd/system/gaokun3-firstboot-user.service"
+fi
+
 cat > "$MNT/etc/fstab" <<EOF
 UUID=${ROOT_UUID}  /          ext4  errors=remount-ro,noatime                       0  1
 UUID=${EFI_UUID}   /boot/efi  vfat  defaults,nofail,x-systemd.device-timeout=10s    0  2
@@ -181,10 +189,19 @@ mount -t proc proc "$MNT/proc"
 mount -t sysfs sys "$MNT/sys"
 mount -t tmpfs tmpfs "$MNT/run"
 
-chroot "$MNT" /usr/bin/env LC_ALL=C KREL="$KREL" /bin/bash -euo pipefail <<'CHROOT_EOF'
+chroot "$MNT" /usr/bin/env LC_ALL=C KREL="$KREL" DESKTOP="$DESKTOP" /bin/bash -euo pipefail <<'CHROOT_EOF'
 depmod -a "$KREL"
 
-systemctl enable gdm3.service NetworkManager.service patch-nvm-bdaddr.service
+case "$DESKTOP" in
+  gnome)
+    systemctl enable gdm3.service
+    ;;
+  kde)
+    systemctl enable sddm.service gaokun3-firstboot-user.service
+    ;;
+esac
+
+systemctl enable NetworkManager.service patch-nvm-bdaddr.service
 for unit in ssh.service systemd-resolved.service qrtr-ns.service pd-mapper.service hexagonrpcd.service; do
   if [[ -f "/usr/lib/systemd/system/$unit" || -f "/etc/systemd/system/$unit" ]]; then
     systemctl enable "$unit"
