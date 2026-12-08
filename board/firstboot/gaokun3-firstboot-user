@@ -26,7 +26,11 @@ while true; do
     echo "User '$username' already exists. Try another name."
     continue
   fi
-  useradd -m -s /bin/bash -G sudo "$username"
+  admin_group="wheel"
+  if getent group sudo >/dev/null 2>&1; then
+    admin_group="sudo"
+  fi
+  useradd -m -s /bin/bash -G "$admin_group" "$username"
   break
 done
 

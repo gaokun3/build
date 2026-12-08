@@ -8,8 +8,8 @@ REPO_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 DISTRO="${1:-}"
 DESKTOP="${2:-}"
 
-if [[ ( "$DISTRO" != "ubuntu" && "$DISTRO" != "debian" && "$DISTRO" != "fedora" ) || ( "$DESKTOP" != "gnome" && "$DESKTOP" != "kde" ) ]]; then
-  echo "Supported targets: ubuntu|debian|fedora with gnome|kde (got: '$DISTRO' '$DESKTOP')." >&2
+if [[ ( "$DISTRO" != "ubuntu" && "$DISTRO" != "debian" && "$DISTRO" != "fedora" && "$DISTRO" != "arch" ) || ( "$DESKTOP" != "gnome" && "$DESKTOP" != "kde" ) ]]; then
+  echo "Supported targets: ubuntu|debian|fedora|arch with gnome|kde (got: '$DISTRO' '$DESKTOP')." >&2
   exit 2
 fi
 
@@ -63,6 +63,7 @@ case "$DISTRO" in
   ubuntu) DISTRO_VERSION="$UBUNTU_VERSION" ;;
   debian) DISTRO_VERSION="$DEBIAN_VERSION" ;;
   fedora) DISTRO_VERSION="$FEDORA_VERSION" ;;
+  arch)   DISTRO_VERSION="$ARCH_VERSION" ;;
 esac
 
 IMAGE_NAME="${DISTRO}-${DISTRO_VERSION}-${DESKTOP}-gaokun3-${KREL}"
@@ -166,12 +167,16 @@ install -d "$MNT/usr/share/gaokun3/hexagonrpcd-root"
 rsync -rlptD --chown=root:root --chmod=Du=rwx,Dgo=rx,Fa+rX,Fgo-w \
   "$REPO_DIR/board/sensors/hexagonrpcd-root/" "$MNT/usr/share/gaokun3/hexagonrpcd-root/"
 
-# Ubuntu/Debian KDE: ensure SDDM runs on Wayland (for DRM panel orientation) and prompt for first user on tty1.
+# Ubuntu/Debian KDE: ensure SDDM runs on Wayland (for DRM panel orientation).
 if [[ "$DESKTOP" == "kde" && ( "$DISTRO" == "ubuntu" || "$DISTRO" == "debian" ) ]]; then
   if [[ ! -f "$MNT/etc/sddm.conf.d/10-wayland.conf" ]]; then
     install -Dm0644 "$REPO_DIR/board/sddm/10-wayland.conf" \
       "$MNT/etc/sddm.conf.d/10-wayland.conf"
   fi
+fi
+
+# KDE targets without plasma-setup (Ubuntu, Debian, Arch): prompt for first user on tty1.
+if [[ "$DESKTOP" == "kde" && "$DISTRO" != "fedora" ]]; then
   install -Dm0755 "$REPO_DIR/board/firstboot/gaokun3-firstboot-user" \
     "$MNT/usr/local/sbin/gaokun3-firstboot-user"
   install -Dm0644 "$REPO_DIR/board/firstboot/gaokun3-firstboot-user.service" \
@@ -185,6 +190,16 @@ if [[ "$DISTRO" == "fedora" ]]; then
   fi
   install -d "$MNT/etc/kernel/install.d"
   ln -sf /dev/null "$MNT/etc/kernel/install.d/51-dracut-rescue.install"
+  printf 'LANG=en_US.UTF-8\n' > "$MNT/etc/locale.conf"
+  printf 'KEYMAP=us\n' > "$MNT/etc/vconsole.conf"
+  ln -sf ../usr/share/zoneinfo/UTC "$MNT/etc/localtime"
+fi
+
+# Arch Linux ARM: enable wheel sudoers (with password) and seed basic locale/keymap/tz.
+if [[ "$DISTRO" == "arch" ]]; then
+  install -d -m 0750 "$MNT/etc/sudoers.d"
+  printf '%%wheel ALL=(ALL:ALL) ALL\n' > "$MNT/etc/sudoers.d/10-wheel"
+  chmod 0440 "$MNT/etc/sudoers.d/10-wheel"
   printf 'LANG=en_US.UTF-8\n' > "$MNT/etc/locale.conf"
   printf 'KEYMAP=us\n' > "$MNT/etc/vconsole.conf"
   ln -sf ../usr/share/zoneinfo/UTC "$MNT/etc/localtime"
@@ -214,7 +229,9 @@ printf '%s\n' "$CMDLINE" > "$MNT/etc/kernel/cmdline"
 
 echo "==> Generating initramfs with dracut ($KREL)"
 mount --bind /dev "$MNT/dev"
+mount --make-private "$MNT/dev"
 mount --bind /dev/pts "$MNT/dev/pts"
+mount --make-private "$MNT/dev/pts"
 mount -t proc proc "$MNT/proc"
 mount -t sysfs sys "$MNT/sys"
 mount -t tmpfs tmpfs "$MNT/run"
@@ -233,11 +250,14 @@ case "${DISTRO}:${DESKTOP}" in
   ubuntu:kde|debian:kde)
     systemctl enable sddm.service gaokun3-firstboot-user.service
     ;;
-  fedora:gnome)
+  fedora:gnome|arch:gnome)
     systemctl enable gdm.service
     ;;
   fedora:kde)
     systemctl enable plasmalogin.service plasma-setup.service
+    ;;
+  arch:kde)
+    systemctl enable plasmalogin.service gaokun3-firstboot-user.service
     ;;
 esac
 

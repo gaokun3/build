@@ -1,7 +1,7 @@
 [Unit]
 Description=Create initial user account on first boot
 After=local-fs.target systemd-vconsole-setup.service
-Before=display-manager.service sddm.service getty@tty1.service
+Before=display-manager.service sddm.service plasmalogin.service getty@tty1.service
 ConditionPathExists=/usr/local/sbin/gaokun3-firstboot-user
 
 [Service]

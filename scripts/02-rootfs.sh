@@ -8,8 +8,8 @@ REPO_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 DISTRO="${1:-}"
 DESKTOP="${2:-}"
 
-if [[ ( "$DISTRO" != "ubuntu" && "$DISTRO" != "debian" && "$DISTRO" != "fedora" ) || ( "$DESKTOP" != "gnome" && "$DESKTOP" != "kde" ) ]]; then
-  echo "Supported targets: ubuntu|debian|fedora with gnome|kde (got: '$DISTRO' '$DESKTOP')." >&2
+if [[ ( "$DISTRO" != "ubuntu" && "$DISTRO" != "debian" && "$DISTRO" != "fedora" && "$DISTRO" != "arch" ) || ( "$DESKTOP" != "gnome" && "$DESKTOP" != "kde" ) ]]; then
+  echo "Supported targets: ubuntu|debian|fedora|arch with gnome|kde (got: '$DISTRO' '$DESKTOP')." >&2
   exit 2
 fi
 
@@ -134,6 +134,89 @@ case "$DISTRO" in
     echo "Rootfs build complete: $ROOTFS_DIR"
     exit 0
     ;;
+  arch)
+    ARCH_TAR="$WORKDIR/cache/ArchLinuxARM-aarch64-latest.tar.gz"
+    ARCH_BOOT="$WORKDIR/cache/arch-bootstrap"
+    PACMAN_CACHE="$WORKDIR/cache/pacman-arch"
+    mkdir -p "$PACMAN_CACHE"
+
+    if [[ ! -s "$ARCH_TAR" ]]; then
+      echo "==> Fetching Arch Linux ARM bootstrap rootfs"
+      curl -fL --retry 3 -o "$ARCH_TAR" "$ARCH_BOOTSTRAP_URL"
+    fi
+    if [[ ! -x "$ARCH_BOOT/usr/bin/pacman" ]]; then
+      echo "==> Extracting Arch Linux ARM bootstrapper into $ARCH_BOOT"
+      rm -rf "$ARCH_BOOT"
+      mkdir -p "$ARCH_BOOT"
+      if command -v bsdtar >/dev/null 2>&1; then
+        bsdtar -xpf "$ARCH_TAR" -C "$ARCH_BOOT"
+      else
+        tar --numeric-owner -xzf "$ARCH_TAR" -C "$ARCH_BOOT"
+      fi
+    fi
+
+    cleanup_arch() {
+      set +e
+      umount "$ARCH_BOOT/mnt/target" 2>/dev/null || true
+      umount "$ARCH_BOOT/var/cache/pacman/pkg" 2>/dev/null || true
+      umount "$ARCH_BOOT/dev/pts" 2>/dev/null || true
+      umount "$ARCH_BOOT/dev" 2>/dev/null || true
+      umount "$ARCH_BOOT/proc" 2>/dev/null || true
+      umount "$ARCH_BOOT/sys" 2>/dev/null || true
+      umount "$ARCH_BOOT/run" 2>/dev/null || true
+      umount "$ARCH_BOOT" 2>/dev/null || true
+    }
+    trap cleanup_arch EXIT
+
+    rm -f "$ARCH_BOOT/etc/resolv.conf"
+    if [[ -s /run/systemd/resolve/resolv.conf ]]; then
+      cp /run/systemd/resolve/resolv.conf "$ARCH_BOOT/etc/resolv.conf"
+    else
+      cp /etc/resolv.conf "$ARCH_BOOT/etc/resolv.conf"
+    fi
+
+    mkdir -p "$ARCH_BOOT/mnt/target" "$ARCH_BOOT/var/cache/pacman/pkg"
+    mount --bind "$ARCH_BOOT" "$ARCH_BOOT"
+    mount --make-private "$ARCH_BOOT"
+    mount --bind /dev "$ARCH_BOOT/dev"
+    mount --make-private "$ARCH_BOOT/dev"
+    mount --bind /dev/pts "$ARCH_BOOT/dev/pts"
+    mount --make-private "$ARCH_BOOT/dev/pts"
+    mount -t proc proc "$ARCH_BOOT/proc"
+    mount -t sysfs sys "$ARCH_BOOT/sys"
+    mount -t tmpfs tmpfs "$ARCH_BOOT/run"
+    mount --bind "$PACMAN_CACHE" "$ARCH_BOOT/var/cache/pacman/pkg"
+    mount --make-private "$ARCH_BOOT/var/cache/pacman/pkg"
+    mount --bind "$ROOTFS_DIR" "$ARCH_BOOT/mnt/target"
+    mount --make-private "$ARCH_BOOT/mnt/target"
+
+    echo "==> Installing Arch Linux ARM packages via pacstrap (${#PACKAGES[@]} entries)"
+    chroot "$ARCH_BOOT" /usr/bin/env LC_ALL=C bash -euo pipefail -c '
+      if [[ ! -f /etc/pacman.d/gnupg/trustdb.gpg ]]; then
+        pacman-key --init
+        pacman-key --populate archlinuxarm
+      fi
+      pacman -Sy --noconfirm --needed arch-install-scripts
+      pacstrap -K -c /mnt/target "$@"
+      if [[ -f /mnt/target/etc/locale.gen ]]; then
+        sed -i -E \
+          -e "s/^# *(en_US\.UTF-8 UTF-8)/\1/" \
+          -e "s/^# *(zh_CN\.UTF-8 UTF-8)/\1/" \
+          /mnt/target/etc/locale.gen
+        arch-chroot /mnt/target locale-gen
+      fi
+    ' -- "${PACKAGES[@]}"
+
+    cleanup_arch
+    trap - EXIT
+
+    rm -f "$ROOTFS_DIR/etc/resolv.conf"
+    if [[ -f "$ROOTFS_DIR/usr/lib/systemd/system/systemd-resolved.service" ]]; then
+      ln -s ../run/systemd/resolve/stub-resolv.conf "$ROOTFS_DIR/etc/resolv.conf"
+    fi
+    echo "Rootfs build complete: $ROOTFS_DIR"
+    exit 0
+    ;;
 esac
 
 cleanup() {
@@ -163,7 +246,9 @@ else
 fi
 
 mount --bind /dev "$ROOTFS_DIR/dev"
+mount --make-private "$ROOTFS_DIR/dev"
 mount --bind /dev/pts "$ROOTFS_DIR/dev/pts"
+mount --make-private "$ROOTFS_DIR/dev/pts"
 mount -t proc proc "$ROOTFS_DIR/proc"
 mount -t sysfs sys "$ROOTFS_DIR/sys"
 mount -t tmpfs tmpfs "$ROOTFS_DIR/run"

@@ -12,6 +12,7 @@ on:
           - ubuntu
           - debian
           - fedora
+          - arch
       desktop:
         description: Target desktop environment
         required: true
@@ -40,6 +41,9 @@ jobs:
             bc bison flex gcc make libssl-dev libelf-dev dwarves ccache \
             curl git rsync parted dosfstools e2fsprogs zstd systemd-ukify \
             debootstrap debian-archive-keyring
+          if [ "${{ inputs.distro }}" = "fedora" ] && ! command -v docker >/dev/null 2>&1 && ! command -v podman >/dev/null 2>&1; then
+            sudo apt-get install -y podman
+          fi
 
       - name: Restore staged kernel cache
         id: kernel-cache
