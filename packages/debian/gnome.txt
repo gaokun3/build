@@ -1,0 +1,32 @@
+# Debian 14 (forky) GNOME package list (installed with APT default Recommends).
+# Trailing '-' uses APT exclusion syntax (e.g. locales-all-).
+# Edit freely; blank lines and lines starting with '#' are ignored.
+
+systemd-sysv
+sudo
+systemd-boot-efi
+dracut
+locales
+ca-certificates
+e2fsprogs
+dosfstools
+systemd-resolved
+network-manager
+wpasupplicant
+bluez
+alsa-ucm-conf
+gnome-core
+gnome-initial-setup
+ibus-libpinyin
+locales-all-
+fonts-noto-cjk
+fonts-noto-color-emoji
+fcitx5-pinyin
+firefox-esr-l10n-zh-cn
+openssh-server
+wget
+git
+htop
+hexagonrpcd
+protection-domain-mapper
+qrtr-tools

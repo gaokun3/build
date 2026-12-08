@@ -15,7 +15,7 @@
 - `scripts/`: Linear stage scripts (`kernel.sh`, `rootfs.sh`, `image.sh`).
 - `packages/<distro>/<desktop>.txt`: Plain, user-editable package lists.
 - `firmware/`: Local device firmware files, `SHA256SUMS`, and provenance notes (`README.md`). Do not add Android-only userspace binaries or unverified files.
-- `board/`: Shallow, feature-organized board configurations (`audio/`, `bluetooth/`, `dracut/`, `fingerprint/`, `modules/`, `sensors/`) so files are easy to edit and each feature can later be packaged independently (DEB/RPM/PKGBUILD).
+- `board/`: Shallow, feature-organized board configurations (`audio/`, `bluetooth/`, `dracut/`, `fingerprint/`, `firstboot/`, `modules/`, `sddm/`, `sensors/`) so files are easy to edit and each feature can later be packaged independently (DEB/RPM/PKGBUILD).
 
 ## Coding Style
 

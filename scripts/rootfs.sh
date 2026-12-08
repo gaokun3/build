@@ -8,8 +8,8 @@ REPO_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 DISTRO="${1:-}"
 DESKTOP="${2:-}"
 
-if [[ "$DISTRO" != "ubuntu" || ( "$DESKTOP" != "gnome" && "$DESKTOP" != "kde" ) ]]; then
-  echo "Currently only 'ubuntu gnome' and 'ubuntu kde' are supported (got: '$DISTRO' '$DESKTOP')." >&2
+if [[ ( "$DISTRO" != "ubuntu" && "$DISTRO" != "debian" ) || ( "$DESKTOP" != "gnome" && "$DESKTOP" != "kde" ) ]]; then
+  echo "Supported targets: ubuntu|debian with gnome|kde (got: '$DISTRO' '$DESKTOP')." >&2
   exit 2
 fi
 
@@ -26,6 +26,10 @@ fi
 for cmd in curl sha256sum tar mount umount chroot; do
   command -v "$cmd" >/dev/null 2>&1 || { echo "Missing required tool: $cmd" >&2; exit 1; }
 done
+
+if [[ "$DISTRO" == "debian" ]]; then
+  command -v debootstrap >/dev/null 2>&1 || { echo "Missing required tool: debootstrap" >&2; exit 1; }
+fi
 
 PKG_LIST="$REPO_DIR/packages/$DISTRO/$DESKTOP.txt"
 if [[ ! -f "$PKG_LIST" ]]; then
@@ -50,25 +54,37 @@ WORKDIR="${WORKDIR:-$REPO_DIR/out}"
 mkdir -p "$WORKDIR/cache" "$WORKDIR/rootfs"
 WORKDIR="$(cd -- "$WORKDIR" && pwd)"
 
-BASE_TAR="$WORKDIR/cache/ubuntu-base-${UBUNTU_VERSION}-base-arm64.tar.gz"
 ROOTFS_DIR="$WORKDIR/rootfs/${DISTRO}-${DESKTOP}"
-
-echo "==> Fetching Ubuntu Base ${UBUNTU_VERSION} ARM64"
-if [[ ! -f "$BASE_TAR" ]] || ! printf '%s  %s\n' "$UBUNTU_BASE_SHA256" "$BASE_TAR" | sha256sum -c - >/dev/null 2>&1; then
-  rm -f "$BASE_TAR"
-  curl -fsSL -o "$BASE_TAR" "$UBUNTU_BASE_URL"
-fi
-printf '%s  %s\n' "$UBUNTU_BASE_SHA256" "$BASE_TAR" | sha256sum -c -
 
 if [[ -d "$ROOTFS_DIR" ]] && grep -Fq " $ROOTFS_DIR" /proc/mounts; then
   echo "Refusing to wipe rootfs with active mounts: $ROOTFS_DIR" >&2
   exit 1
 fi
 
-echo "==> Extracting base rootfs into $ROOTFS_DIR"
 rm -rf "$ROOTFS_DIR"
 mkdir -p "$ROOTFS_DIR"
-tar --numeric-owner -xzf "$BASE_TAR" -C "$ROOTFS_DIR"
+
+case "$DISTRO" in
+  ubuntu)
+    BASE_TAR="$WORKDIR/cache/ubuntu-base-${UBUNTU_VERSION}-base-arm64.tar.gz"
+    echo "==> Fetching Ubuntu Base ${UBUNTU_VERSION} ARM64"
+    if [[ ! -f "$BASE_TAR" ]] || ! printf '%s  %s\n' "$UBUNTU_BASE_SHA256" "$BASE_TAR" | sha256sum -c - >/dev/null 2>&1; then
+      rm -f "$BASE_TAR"
+      curl -fsSL -o "$BASE_TAR" "$UBUNTU_BASE_URL"
+    fi
+    printf '%s  %s\n' "$UBUNTU_BASE_SHA256" "$BASE_TAR" | sha256sum -c -
+
+    echo "==> Extracting base rootfs into $ROOTFS_DIR"
+    tar --numeric-owner -xzf "$BASE_TAR" -C "$ROOTFS_DIR"
+    ;;
+  debian)
+    DEBIAN_KEYRING="/usr/share/keyrings/debian-archive-keyring.gpg"
+    [[ -r "$DEBIAN_KEYRING" ]] || { echo "Missing Debian keyring: $DEBIAN_KEYRING" >&2; exit 1; }
+    echo "==> Bootstrapping Debian ${DEBIAN_VERSION} (${DEBIAN_SUITE}) ARM64 into $ROOTFS_DIR"
+    debootstrap --arch=arm64 --variant=minbase --keyring="$DEBIAN_KEYRING" \
+      "$DEBIAN_SUITE" "$ROOTFS_DIR" "$DEBIAN_MIRROR"
+    ;;
+esac
 
 cleanup() {
   set +e
@@ -107,6 +123,15 @@ chroot "$ROOTFS_DIR" /usr/bin/env LC_ALL=C DEBIAN_FRONTEND=noninteractive \
   apt-get update
 chroot "$ROOTFS_DIR" /usr/bin/env LC_ALL=C DEBIAN_FRONTEND=noninteractive \
   apt-get install -y "${PACKAGES[@]}"
+
+if [[ "$DISTRO" == "debian" && -f "$ROOTFS_DIR/etc/locale.gen" ]]; then
+  sed -i -E \
+    -e 's/^# *(en_US\.UTF-8 UTF-8)/\1/' \
+    -e 's/^# *(zh_CN\.UTF-8 UTF-8)/\1/' \
+    "$ROOTFS_DIR/etc/locale.gen"
+  chroot "$ROOTFS_DIR" /usr/bin/env LC_ALL=C locale-gen
+fi
+
 chroot "$ROOTFS_DIR" /usr/bin/env LC_ALL=C DEBIAN_FRONTEND=noninteractive \
   apt-get clean
 

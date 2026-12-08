@@ -8,8 +8,8 @@ REPO_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 DISTRO="${1:-}"
 DESKTOP="${2:-}"
 
-if [[ "$DISTRO" != "ubuntu" || ( "$DESKTOP" != "gnome" && "$DESKTOP" != "kde" ) ]]; then
-  echo "Currently only 'ubuntu gnome' and 'ubuntu kde' are supported (got: '$DISTRO' '$DESKTOP')." >&2
+if [[ ( "$DISTRO" != "ubuntu" && "$DISTRO" != "debian" ) || ( "$DESKTOP" != "gnome" && "$DESKTOP" != "kde" ) ]]; then
+  echo "Supported targets: ubuntu|debian with gnome|kde (got: '$DISTRO' '$DESKTOP')." >&2
   exit 2
 fi
 
@@ -59,7 +59,12 @@ echo "==> Verifying local firmware and sensor configs"
   sha256sum -c SHA256SUMS >/dev/null
 )
 
-IMAGE_NAME="${DISTRO}-${UBUNTU_VERSION}-${DESKTOP}-gaokun3-${KREL}"
+case "$DISTRO" in
+  ubuntu) DISTRO_VERSION="$UBUNTU_VERSION" ;;
+  debian) DISTRO_VERSION="$DEBIAN_VERSION" ;;
+esac
+
+IMAGE_NAME="${DISTRO}-${DISTRO_VERSION}-${DESKTOP}-gaokun3-${KREL}"
 IMAGE_RAW="$ARTIFACTS_DIR/${IMAGE_NAME}.img"
 IMAGE_ZST="${IMAGE_RAW}.zst"
 MANIFEST_FILE="$ARTIFACTS_DIR/${IMAGE_NAME}.manifest.txt"
@@ -95,7 +100,12 @@ cleanup() {
 trap cleanup EXIT
 
 LOOP="$(losetup --show -fP "$IMAGE_RAW")"
-udevadm settle
+partprobe "$LOOP" 2>/dev/null || true
+udevadm settle 2>/dev/null || true
+for _ in $(seq 1 20); do
+  [[ -b "${LOOP}p1" && -b "${LOOP}p2" ]] && break
+  sleep 0.2
+done
 mkfs.vfat -F 32 -n EFI "${LOOP}p1"
 mkfs.ext4 -F -L rootfs "${LOOP}p2"
 
@@ -155,8 +165,12 @@ install -d "$MNT/usr/share/gaokun3/hexagonrpcd-root"
 rsync -rlptD --chown=root:root --chmod=Du=rwx,Dgo=rx,Fa+rX,Fgo-w \
   "$REPO_DIR/board/sensors/hexagonrpcd-root/" "$MNT/usr/share/gaokun3/hexagonrpcd-root/"
 
-# KDE has no built-in first-boot user wizard on Ubuntu 26.04; prompt on tty1 before SDDM.
+# KDE: ensure SDDM runs on Wayland (for DRM panel orientation) and prompt for first user on tty1.
 if [[ "$DESKTOP" == "kde" ]]; then
+  if [[ ! -f "$MNT/etc/sddm.conf.d/10-wayland.conf" ]]; then
+    install -Dm0644 "$REPO_DIR/board/sddm/10-wayland.conf" \
+      "$MNT/etc/sddm.conf.d/10-wayland.conf"
+  fi
   install -Dm0755 "$REPO_DIR/board/firstboot/gaokun3-firstboot-user" \
     "$MNT/usr/local/sbin/gaokun3-firstboot-user"
   install -Dm0644 "$REPO_DIR/board/firstboot/gaokun3-firstboot-user.service" \
@@ -277,7 +291,7 @@ ZST_SIZE="$(stat -c '%s' "$IMAGE_ZST")"
 cat > "$MANIFEST_FILE" <<EOF
 image_name=${IMAGE_NAME}
 distro=${DISTRO}
-distro_version=${UBUNTU_VERSION}
+distro_version=${DISTRO_VERSION}
 desktop=${DESKTOP}
 build_time_utc=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
 build_repo_commit=${BUILD_COMMIT}

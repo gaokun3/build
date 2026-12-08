@@ -1,7 +1,24 @@
-name: Build Ubuntu GNOME Image
+name: Build Gaokun3 Image
 
 on:
   workflow_dispatch:
+    inputs:
+      distro:
+        description: Target distribution
+        required: true
+        default: ubuntu
+        type: choice
+        options:
+          - ubuntu
+          - debian
+      desktop:
+        description: Target desktop environment
+        required: true
+        default: gnome
+        type: choice
+        options:
+          - gnome
+          - kde
 
 jobs:
   build:
@@ -20,7 +37,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y \
             bc bison flex gcc make libssl-dev libelf-dev dwarves ccache \
-            curl git rsync parted dosfstools e2fsprogs zstd systemd-ukify
+            curl git rsync parted dosfstools e2fsprogs zstd systemd-ukify \
+            debootstrap debian-archive-keyring
 
       - name: Restore staged kernel cache
         id: kernel-cache
@@ -48,16 +66,16 @@ jobs:
           ./build.sh kernel
           rm -rf out/src out/kernel/build
 
-      - name: Build Ubuntu GNOME rootfs
-        run: sudo ./build.sh rootfs ubuntu gnome
+      - name: Build rootfs
+        run: sudo ./build.sh rootfs "${{ inputs.distro }}" "${{ inputs.desktop }}"
 
       - name: Assemble disk image
-        run: sudo ./build.sh image ubuntu gnome
+        run: sudo ./build.sh image "${{ inputs.distro }}" "${{ inputs.desktop }}"
 
       - name: Upload image artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: ubuntu-gnome-gaokun3
+          name: ${{ inputs.distro }}-${{ inputs.desktop }}-gaokun3
           path: |
             out/artifacts/*.img.zst
             out/artifacts/*.sha256

@@ -7,8 +7,8 @@ usage() {
   cat <<'EOF'
 Usage:
   ./build.sh kernel
-  sudo ./build.sh rootfs ubuntu gnome|kde
-  sudo ./build.sh image ubuntu gnome|kde
+  sudo ./build.sh rootfs ubuntu|debian gnome|kde
+  sudo ./build.sh image ubuntu|debian gnome|kde
 
 Optional environment variables:
   WORKDIR   Build output directory (default: ./out)
