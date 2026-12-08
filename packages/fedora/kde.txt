@@ -36,6 +36,8 @@ gwenview
 okular
 kcalc
 spectacle
+kamoso
+pipewire-gstreamer
 
 # Networking, Bluetooth, firewall, power, and Qualcomm IPC
 NetworkManager-wifi

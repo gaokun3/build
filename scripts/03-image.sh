@@ -168,6 +168,12 @@ rsync -rlptD --chown=root:root --chmod=Du=rwx,Dgo=rx,Fa+rX,Fgo-w \
 install -Dm0644 "$REPO_DIR/board/camera/configuration.yaml" \
   "$MNT/etc/libcamera/configuration.yaml"
 
+# VA-API (allow GStreamer va plugin to use Iris V4L2 stateful backend)
+install -Dm0644 "$REPO_DIR/board/vaapi/90-gaokun3-vaapi.conf" \
+  "$MNT/etc/environment.d/90-gaokun3-vaapi.conf"
+install -Dm0644 "$REPO_DIR/board/vaapi/gaokun3-vaapi.sh" \
+  "$MNT/etc/profile.d/gaokun3-vaapi.sh"
+
 # Sensors (SLPI hexagonrpcd root + systemd drop-in + udev accel rule)
 install -Dm0644 "$REPO_DIR/board/sensors/hexagonrpcd-gaokun3.conf" \
   "$MNT/etc/systemd/system/hexagonrpcd.service.d/gaokun3.conf"

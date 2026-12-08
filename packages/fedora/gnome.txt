@@ -24,6 +24,8 @@ loupe
 papers
 gnome-disk-utility
 gnome-calculator
+showtime
+snapshot
 
 # Networking, Bluetooth, firewall, power, and Qualcomm IPC
 NetworkManager-wifi

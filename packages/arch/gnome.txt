@@ -46,6 +46,10 @@ gnome-text-editor
 loupe
 papers
 gnome-calculator
+showtime
+snapshot
+gst-plugins-bad
+gst-plugin-pipewire
 
 # Fonts, browser, and Chinese input method (Fcitx5)
 noto-fonts
