@@ -112,59 +112,20 @@ rsync -aHAX --numeric-ids \
 chown root:root "$MNT"
 chmod 0755 "$MNT"
 
-echo "==> Installing kernel ($KREL) and firmware"
-install -d "$MNT/boot" "$MNT/usr/lib/linux-image-$KREL/$(dirname "$KERNEL_DTB")" "$MNT/usr/lib/modules"
-install -m 0644 "$KERN_STAGE/boot/vmlinuz-$KREL" "$MNT/boot/vmlinuz-$KREL"
-install -m 0644 "$KERN_STAGE/boot/System.map-$KREL" "$MNT/boot/System.map-$KREL"
-install -m 0644 "$KERN_STAGE/boot/config-$KREL" "$MNT/boot/config-$KREL"
-install -m 0644 "$KERN_STAGE/boot/dtb-$KREL" "$MNT/boot/dtb-$KREL"
-install -m 0644 "$KERN_STAGE/usr/lib/linux-image-$KREL/$KERNEL_DTB" \
-  "$MNT/usr/lib/linux-image-$KREL/$KERNEL_DTB"
+echo "==> Installing kernel ($KREL), firmware, and board overlays"
 rm -rf "$MNT/usr/lib/modules/$KREL"
-cp -a "$KERN_STAGE/usr/lib/modules/$KREL" "$MNT/usr/lib/modules/$KREL"
+rsync -rlptD --chown=root:root --chmod=Du=rwx,Dgo=rx,Fa+rX,Fgo-w \
+  "$KERN_STAGE/" "$MNT/"
 
 install -d "$MNT/usr/lib/firmware"
-cp -a \
-  "$FW_DIR/ath11k" \
-  "$FW_DIR/qca" \
-  "$FW_DIR/qcom" \
-  "$FW_DIR/fingerpr.mbn" \
-  "$FW_DIR/gaokun3-goodix-cfg.bin" \
-  "$MNT/usr/lib/firmware/"
+rsync -rlptD --chown=root:root --chmod=Du=rwx,Dgo=rx,Fa+rX,Fgo-w \
+  --exclude='/README.md' --exclude='/SHA256SUMS' \
+  "$FW_DIR/" "$MNT/usr/lib/firmware/"
 
-echo "==> Installing Gaokun3 board configuration"
-install -Dm0644 "$REPO_DIR/board/audio/sc8280xp.conf" \
-  "$MNT/usr/share/alsa/ucm2/Qualcomm/sc8280xp/sc8280xp.conf"
-install -Dm0644 "$REPO_DIR/board/audio/HUAWEI-Gaokun3.conf" \
-  "$MNT/usr/share/alsa/ucm2/Qualcomm/sc8280xp/HUAWEI-Gaokun3.conf"
-install -Dm0644 "$REPO_DIR/board/audio/HUAWEI-Gaokun3-HiFi.conf" \
-  "$MNT/usr/share/alsa/ucm2/Qualcomm/sc8280xp/HUAWEI-Gaokun3-HiFi.conf"
-install -Dm0644 "$REPO_DIR/board/audio/51-gaokun-audio.conf" \
-  "$MNT/etc/wireplumber/wireplumber.conf.d/51-gaokun-audio.conf"
-
-install -Dm0755 "$REPO_DIR/board/bluetooth/patch-nvm-bdaddr.py" \
-  "$MNT/usr/local/bin/patch-nvm-bdaddr.py"
-install -Dm0644 "$REPO_DIR/board/bluetooth/patch-nvm-bdaddr.service" \
-  "$MNT/etc/systemd/system/patch-nvm-bdaddr.service"
-
-install -d \
-  "$MNT/etc/modprobe.d" \
-  "$MNT/etc/modules-load.d" \
-  "$MNT/etc/dracut.conf.d" \
-  "$MNT/etc/systemd/system/hexagonrpcd.service.d" \
-  "$MNT/usr/share/gaokun3"
-cp -a "$REPO_DIR/board/modules/modprobe.d/." "$MNT/etc/modprobe.d/"
-cp -a "$REPO_DIR/board/fingerprint/modprobe.d/." "$MNT/etc/modprobe.d/"
-cp -a "$REPO_DIR/board/modules/modules-load.d/." "$MNT/etc/modules-load.d/"
-cp -a "$REPO_DIR/board/sensors/modules-load.d/." "$MNT/etc/modules-load.d/"
-install -Dm0644 "$REPO_DIR/board/dracut/90-gaokun3.conf" \
-  "$MNT/etc/dracut.conf.d/90-gaokun3.conf"
-install -Dm0644 "$REPO_DIR/board/sensors/hexagonrpcd.service.d/gaokun3.conf" \
-  "$MNT/etc/systemd/system/hexagonrpcd.service.d/gaokun3.conf"
-rm -rf "$MNT/usr/share/gaokun3/hexagonrpcd-root"
-cp -a "$REPO_DIR/board/sensors/hexagonrpcd-root" "$MNT/usr/share/gaokun3/"
-chown -R root:root "$MNT/usr/share/gaokun3/hexagonrpcd-root"
-chmod -R a+rX "$MNT/usr/share/gaokun3/hexagonrpcd-root"
+for overlay in "$REPO_DIR"/board/*/rootfs; do
+  rsync -rlptD --chown=root:root --chmod=Du=rwx,Dgo=rx,Fa+rX,Fgo-w \
+    "$overlay/" "$MNT/"
+done
 
 cat > "$MNT/etc/fstab" <<EOF
 UUID=${ROOT_UUID}  /          ext4  errors=remount-ro,noatime                       0  1
@@ -182,7 +143,7 @@ initrd_generator=dracut
 uki_generator=ukify
 EOF
 
-CMDLINE="root=UUID=${ROOT_UUID} rw clk_ignore_unused pd_ignore_unused arm64.nopauth pcie_aspm.policy=powersupersave efi=noruntime fbcon=rotate:1 usbhid.quirks=0x12d1:0x10b8:0x20000000 loglevel=4 psi=1"
+CMDLINE="root=UUID=${ROOT_UUID} rw ${KERNEL_CMDLINE_EXTRA}"
 printf '%s\n' "$CMDLINE" > "$MNT/etc/kernel/cmdline"
 
 echo "==> Generating initramfs with dracut ($KREL)"
