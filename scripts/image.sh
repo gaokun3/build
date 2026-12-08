@@ -95,6 +95,7 @@ cleanup() {
 trap cleanup EXIT
 
 LOOP="$(losetup --show -fP "$IMAGE_RAW")"
+udevadm settle
 mkfs.vfat -F 32 -n EFI "${LOOP}p1"
 mkfs.ext4 -F -L rootfs "${LOOP}p2"
 
