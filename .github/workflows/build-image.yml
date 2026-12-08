@@ -47,7 +47,7 @@ jobs:
 
       - name: Restore staged kernel cache
         id: kernel-cache
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: |
             out/kernel/install
@@ -70,6 +70,16 @@ jobs:
         run: |
           ./build.sh kernel
           rm -rf out/src out/kernel/build
+
+      - name: Save staged kernel cache
+        if: steps.kernel-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            out/kernel/install
+            out/kernel/kernelrelease
+            out/kernel/commit
+          key: ${{ steps.kernel-cache.outputs.cache-primary-key }}
 
       - name: Build rootfs
         run: sudo ./build.sh rootfs "${{ inputs.distro }}" "${{ inputs.desktop }}"
