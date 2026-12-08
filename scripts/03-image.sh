@@ -8,8 +8,8 @@ REPO_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 DISTRO="${1:-}"
 DESKTOP="${2:-}"
 
-if [[ ( "$DISTRO" != "ubuntu" && "$DISTRO" != "debian" ) || ( "$DESKTOP" != "gnome" && "$DESKTOP" != "kde" ) ]]; then
-  echo "Supported targets: ubuntu|debian with gnome|kde (got: '$DISTRO' '$DESKTOP')." >&2
+if [[ ( "$DISTRO" != "ubuntu" && "$DISTRO" != "debian" && "$DISTRO" != "fedora" ) || ( "$DESKTOP" != "gnome" && "$DESKTOP" != "kde" ) ]]; then
+  echo "Supported targets: ubuntu|debian|fedora with gnome|kde (got: '$DISTRO' '$DESKTOP')." >&2
   exit 2
 fi
 
@@ -62,6 +62,7 @@ echo "==> Verifying local firmware and sensor configs"
 case "$DISTRO" in
   ubuntu) DISTRO_VERSION="$UBUNTU_VERSION" ;;
   debian) DISTRO_VERSION="$DEBIAN_VERSION" ;;
+  fedora) DISTRO_VERSION="$FEDORA_VERSION" ;;
 esac
 
 IMAGE_NAME="${DISTRO}-${DISTRO_VERSION}-${DESKTOP}-gaokun3-${KREL}"
@@ -165,8 +166,8 @@ install -d "$MNT/usr/share/gaokun3/hexagonrpcd-root"
 rsync -rlptD --chown=root:root --chmod=Du=rwx,Dgo=rx,Fa+rX,Fgo-w \
   "$REPO_DIR/board/sensors/hexagonrpcd-root/" "$MNT/usr/share/gaokun3/hexagonrpcd-root/"
 
-# KDE: ensure SDDM runs on Wayland (for DRM panel orientation) and prompt for first user on tty1.
-if [[ "$DESKTOP" == "kde" ]]; then
+# Ubuntu/Debian KDE: ensure SDDM runs on Wayland (for DRM panel orientation) and prompt for first user on tty1.
+if [[ "$DESKTOP" == "kde" && ( "$DISTRO" == "ubuntu" || "$DISTRO" == "debian" ) ]]; then
   if [[ ! -f "$MNT/etc/sddm.conf.d/10-wayland.conf" ]]; then
     install -Dm0644 "$REPO_DIR/board/sddm/10-wayland.conf" \
       "$MNT/etc/sddm.conf.d/10-wayland.conf"
@@ -175,6 +176,18 @@ if [[ "$DESKTOP" == "kde" ]]; then
     "$MNT/usr/local/sbin/gaokun3-firstboot-user"
   install -Dm0644 "$REPO_DIR/board/firstboot/gaokun3-firstboot-user.service" \
     "$MNT/etc/systemd/system/gaokun3-firstboot-user.service"
+fi
+
+# Fedora: exclude distro kernel packages, disable dracut rescue entry, and seed basic locale/keymap/tz.
+if [[ "$DISTRO" == "fedora" ]]; then
+  if [[ -f "$MNT/etc/dnf/dnf.conf" ]] && ! grep -q '^excludepkgs=' "$MNT/etc/dnf/dnf.conf"; then
+    printf '\nexcludepkgs=kernel,kernel-core,kernel-modules,kernel-modules-core\n' >> "$MNT/etc/dnf/dnf.conf"
+  fi
+  install -d "$MNT/etc/kernel/install.d"
+  ln -sf /dev/null "$MNT/etc/kernel/install.d/51-dracut-rescue.install"
+  printf 'LANG=en_US.UTF-8\n' > "$MNT/etc/locale.conf"
+  printf 'KEYMAP=us\n' > "$MNT/etc/vconsole.conf"
+  ln -sf ../usr/share/zoneinfo/UTC "$MNT/etc/localtime"
 fi
 
 cat > "$MNT/etc/fstab" <<EOF
@@ -194,6 +207,9 @@ uki_generator=ukify
 EOF
 
 CMDLINE="root=UUID=${ROOT_UUID} rw ${KERNEL_CMDLINE_EXTRA}"
+if [[ "$DISTRO" == "fedora" ]]; then
+  CMDLINE="${CMDLINE} lsm=landlock,lockdown,yama,loadpin,safesetid,selinux,integrity,bpf"
+fi
 printf '%s\n' "$CMDLINE" > "$MNT/etc/kernel/cmdline"
 
 echo "==> Generating initramfs with dracut ($KREL)"
@@ -203,20 +219,30 @@ mount -t proc proc "$MNT/proc"
 mount -t sysfs sys "$MNT/sys"
 mount -t tmpfs tmpfs "$MNT/run"
 
-chroot "$MNT" /usr/bin/env LC_ALL=C KREL="$KREL" DESKTOP="$DESKTOP" /bin/bash -euo pipefail <<'CHROOT_EOF'
+chroot "$MNT" /usr/bin/env LC_ALL=C KREL="$KREL" DISTRO="$DISTRO" DESKTOP="$DESKTOP" /bin/bash -euo pipefail <<'CHROOT_EOF'
 depmod -a "$KREL"
 
-case "$DESKTOP" in
-  gnome)
+if [[ "$DISTRO" == "fedora" ]]; then
+  rpm --rebuilddb
+fi
+
+case "${DISTRO}:${DESKTOP}" in
+  ubuntu:gnome|debian:gnome)
     systemctl enable gdm3.service
     ;;
-  kde)
+  ubuntu:kde|debian:kde)
     systemctl enable sddm.service gaokun3-firstboot-user.service
+    ;;
+  fedora:gnome)
+    systemctl enable gdm.service
+    ;;
+  fedora:kde)
+    systemctl enable plasmalogin.service plasma-setup.service
     ;;
 esac
 
 systemctl enable NetworkManager.service patch-nvm-bdaddr.service
-for unit in ssh.service systemd-resolved.service qrtr-ns.service pd-mapper.service hexagonrpcd.service; do
+for unit in ssh.service sshd.service bluetooth.service firewalld.service tuned.service systemd-resolved.service qrtr-ns.service pd-mapper.service hexagonrpcd.service; do
   if [[ -f "/usr/lib/systemd/system/$unit" || -f "/etc/systemd/system/$unit" ]]; then
     systemctl enable "$unit"
   fi
@@ -229,6 +255,14 @@ test -s "/boot/initrd.img-$KREL"
 # Leave machine-id and random seed generation to first boot on each device.
 rm -f /var/lib/systemd/random-seed /var/lib/systemd/credential.secret /var/lib/dbus/machine-id
 printf 'uninitialized\n' > /etc/machine-id
+
+if [[ "$DISTRO" == "fedora" && -f /etc/selinux/targeted/contexts/files/file_contexts ]]; then
+  if [[ -f /etc/selinux/config ]]; then
+    sed -i 's/^SELINUX=.*/SELINUX=enforcing/' /etc/selinux/config
+  fi
+  setfiles -m -e /dev -e /proc -e /sys -e /run -e /boot/efi -F \
+    /etc/selinux/targeted/contexts/files/file_contexts /
+fi
 CHROOT_EOF
 
 echo "==> Installing systemd-boot and building UKI (${DISTRO}-${KREL}.efi)"

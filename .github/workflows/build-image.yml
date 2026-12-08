@@ -11,6 +11,7 @@ on:
         options:
           - ubuntu
           - debian
+          - fedora
       desktop:
         description: Target desktop environment
         required: true

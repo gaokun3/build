@@ -7,12 +7,13 @@ usage() {
   cat <<'EOF'
 Usage:
   ./build.sh kernel
-  sudo ./build.sh rootfs ubuntu|debian gnome|kde
-  sudo ./build.sh image ubuntu|debian gnome|kde
+  sudo ./build.sh rootfs ubuntu|debian|fedora gnome|kde
+  sudo ./build.sh image ubuntu|debian|fedora gnome|kde
 
 Optional environment variables:
-  WORKDIR   Build output directory (default: ./out)
-  JOBS      Parallel make jobs for kernel build (default: nproc)
+  WORKDIR            Build output directory (default: ./out)
+  JOBS               Parallel make jobs for kernel build (default: nproc)
+  CONTAINER_RUNTIME  Container CLI for Fedora rootfs (auto: docker or podman)
 EOF
 }
 

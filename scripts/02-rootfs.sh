@@ -8,8 +8,8 @@ REPO_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 DISTRO="${1:-}"
 DESKTOP="${2:-}"
 
-if [[ ( "$DISTRO" != "ubuntu" && "$DISTRO" != "debian" ) || ( "$DESKTOP" != "gnome" && "$DESKTOP" != "kde" ) ]]; then
-  echo "Supported targets: ubuntu|debian with gnome|kde (got: '$DISTRO' '$DESKTOP')." >&2
+if [[ ( "$DISTRO" != "ubuntu" && "$DISTRO" != "debian" && "$DISTRO" != "fedora" ) || ( "$DESKTOP" != "gnome" && "$DESKTOP" != "kde" ) ]]; then
+  echo "Supported targets: ubuntu|debian|fedora with gnome|kde (got: '$DISTRO' '$DESKTOP')." >&2
   exit 2
 fi
 
@@ -29,6 +29,21 @@ done
 
 if [[ "$DISTRO" == "debian" ]]; then
   command -v debootstrap >/dev/null 2>&1 || { echo "Missing required tool: debootstrap" >&2; exit 1; }
+fi
+
+if [[ "$DISTRO" == "fedora" ]]; then
+  if [[ -z "${CONTAINER_RUNTIME:-}" ]]; then
+    if command -v docker >/dev/null 2>&1; then
+      CONTAINER_RUNTIME="docker"
+    elif command -v podman >/dev/null 2>&1; then
+      CONTAINER_RUNTIME="podman"
+    else
+      echo "Fedora rootfs build requires docker or podman (set CONTAINER_RUNTIME to override)." >&2
+      exit 1
+    fi
+  else
+    command -v "$CONTAINER_RUNTIME" >/dev/null 2>&1 || { echo "Missing container runtime: $CONTAINER_RUNTIME" >&2; exit 1; }
+  fi
 fi
 
 PKG_LIST="$REPO_DIR/packages/$DISTRO/$DESKTOP.txt"
@@ -87,6 +102,37 @@ case "$DISTRO" in
     echo "==> Bootstrapping Debian ${DEBIAN_VERSION} (${DEBIAN_SUITE}) ARM64 into $ROOTFS_DIR"
     debootstrap --arch=arm64 --variant=minbase --keyring="$DEBIAN_KEYRING" \
       "$DEBIAN_SUITE" "$ROOTFS_DIR" "$DEBIAN_MIRROR" ${DEBIAN_SCRIPT:+"$DEBIAN_SCRIPT"}
+    ;;
+  fedora)
+    DNF_CACHE="$WORKDIR/cache/dnf-fedora-${FEDORA_VERSION}"
+    mkdir -p "$DNF_CACHE"
+    echo "==> Installing Fedora ${FEDORA_VERSION} packages via $CONTAINER_RUNTIME ($FEDORA_CONTAINER, ${#PACKAGES[@]} entries)"
+    "$CONTAINER_RUNTIME" run --rm --privileged \
+      -v "$ROOTFS_DIR:/target" \
+      -v "$DNF_CACHE:/dnf-cache" \
+      "$FEDORA_CONTAINER" \
+      bash -euo pipefail -c '
+        # Remove container-only language/doc limits before installing a full desktop rootfs.
+        rm -f /etc/rpm/macros.image-language-conf
+        dnf5 \
+          --installroot=/target \
+          --releasever="$1" \
+          --use-host-config \
+          --setopt=cachedir=/dnf-cache \
+          --setopt=keepcache=True \
+          --setopt=tsflags= \
+          --setopt=group_package_types=mandatory \
+          --setopt=install_weak_deps=True \
+          --exclude=kernel,kernel-core,kernel-modules,kernel-modules-core \
+          -y install "${@:2}"
+      ' -- "$FEDORA_VERSION" "${PACKAGES[@]}"
+
+    rm -f "$ROOTFS_DIR/etc/resolv.conf"
+    if [[ -f "$ROOTFS_DIR/usr/lib/systemd/system/systemd-resolved.service" ]]; then
+      ln -s ../run/systemd/resolve/stub-resolv.conf "$ROOTFS_DIR/etc/resolv.conf"
+    fi
+    echo "Rootfs build complete: $ROOTFS_DIR"
+    exit 0
     ;;
 esac
 

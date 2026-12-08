@@ -1,0 +1,59 @@
+# Fedora 45 GNOME package list for Huawei MateBook E Go (gaokun3)
+# Lines starting with '#' and empty lines are ignored.
+# Installed via DNF5 with mandatory group packages and weak deps enabled.
+# Kernel, GRUB, and generic firmware are excluded; board files come from build.
+# Note: iio-sensor-proxy is intentionally omitted (default SLPI tcs3701 DRI SUID triggers SLPI crash).
+
+# Base system & groups
+@core
+@standard
+@base-graphical
+@multimedia
+@firefox
+@gnome-desktop
+
+# Workstation identity & GNOME desktop
+fedora-release-identity-workstation
+desktop-backgrounds-gnome
+fedora-workstation-backgrounds
+gnome-shell-extension-background-logo
+gdm
+gnome-initial-setup
+gvfs-mtp
+gvfs-smb
+loupe
+papers
+gnome-disk-utility
+gnome-calculator
+
+# Networking, Bluetooth, firewall, power, and Qualcomm IPC
+NetworkManager-wifi
+NetworkManager-tui
+bluez
+firewalld
+zram-generator-defaults
+systemd-oomd-defaults
+tuned-ppd
+openssh-server
+qrtr
+
+# Boot, SELinux, audio UCM, and Freedreno/Mesa GPU
+dracut
+systemd-boot-unsigned
+policycoreutils
+selinux-policy-targeted
+alsa-ucm
+mesa-dri-drivers
+mesa-vulkan-drivers
+
+# Locales & Chinese input method (Fcitx5)
+glibc-langpack-en
+glibc-langpack-zh
+langpacks-core-zh_CN
+fcitx5
+fcitx5-chinese-addons
+fcitx5-gtk
+
+# CLI utilities
+git
+htop
