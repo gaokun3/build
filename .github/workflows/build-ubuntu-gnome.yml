@@ -5,10 +5,15 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-26.04-arm
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Load build config
+        run: |
+          . ./build.env
+          echo "KERNEL_COMMIT=${KERNEL_COMMIT}" >> "$GITHUB_ENV"
 
       - name: Install host dependencies
         run: |
@@ -17,8 +22,31 @@ jobs:
             bc bison flex gcc make libssl-dev libelf-dev dwarves ccache \
             curl git rsync parted dosfstools e2fsprogs zstd systemd-ukify
 
+      - name: Restore staged kernel cache
+        id: kernel-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            out/kernel/install
+            out/kernel/kernelrelease
+            out/kernel/commit
+          key: kernel-arm64-${{ env.KERNEL_COMMIT }}-${{ hashFiles('scripts/kernel.sh') }}
+
+      - name: Restore ccache
+        if: steps.kernel-cache.outputs.cache-hit != 'true'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-arm64-${{ env.KERNEL_COMMIT }}-${{ github.run_id }}
+          restore-keys: |
+            ccache-arm64-${{ env.KERNEL_COMMIT }}-
+            ccache-arm64-
+
       - name: Build kernel
-        run: ./build.sh kernel
+        if: steps.kernel-cache.outputs.cache-hit != 'true'
+        run: |
+          ./build.sh kernel
+          rm -rf out/src out/kernel/build
 
       - name: Build Ubuntu GNOME rootfs
         run: sudo ./build.sh rootfs ubuntu gnome

@@ -59,6 +59,11 @@ elif [[ -d /usr/lib/ccache ]]; then
   export PATH="/usr/lib/ccache:$PATH"
 fi
 
+export CCACHE_DIR="${CCACHE_DIR:-$HOME/.cache/ccache}"
+export CCACHE_BASEDIR="${CCACHE_BASEDIR:-$WORKDIR}"
+export CCACHE_NOHASHDIR="${CCACHE_NOHASHDIR:-true}"
+export CCACHE_COMPILERCHECK="${CCACHE_COMPILERCHECK:-content}"
+
 export ARCH=arm64
 unset KCONFIG_CONFIG
 
