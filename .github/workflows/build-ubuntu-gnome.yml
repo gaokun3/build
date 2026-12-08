@@ -1,0 +1,36 @@
+name: Build Ubuntu GNOME Image
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install host dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            bc bison flex gcc make libssl-dev libelf-dev dwarves ccache \
+            curl git rsync parted dosfstools e2fsprogs zstd systemd-ukify
+
+      - name: Build kernel
+        run: ./build.sh kernel
+
+      - name: Build Ubuntu GNOME rootfs
+        run: sudo ./build.sh rootfs ubuntu gnome
+
+      - name: Assemble disk image
+        run: sudo ./build.sh image ubuntu gnome
+
+      - name: Upload image artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ubuntu-gnome-gaokun3
+          path: |
+            out/artifacts/*.img.zst
+            out/artifacts/SHA256SUMS
+            out/artifacts/*.manifest.txt

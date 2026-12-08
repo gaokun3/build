@@ -1,0 +1,14 @@
+# Ubuntu 26.04 GNOME package list (installed with APT default Recommends).
+# Edit freely; blank lines and lines starting with '#' are ignored.
+
+ubuntu-minimal
+ubuntu-standard
+ubuntu-desktop-minimal
+systemd-boot-efi
+language-pack-gnome-zh-hans
+ibus-libpinyin
+ptyxis
+fcitx5-pinyin
+openssh-server
+git
+htop

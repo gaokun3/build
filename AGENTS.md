@@ -1,0 +1,32 @@
+# AGENTS.md
+
+## Scope and Principles
+
+- Keep the repository simple, direct, and easy for humans to read and debug.
+- Prefer distro packages, standard tools, and distro defaults over custom overrides.
+- Do not introduce extra image-building frameworks (such as `mkosi`) or macOS workarounds.
+- Do not create empty directories, unused abstractions, or speculative scaffolding for future distros/packaging formats.
+- Never treat a successful build as proof that hardware works on device.
+
+## Repository Layout
+
+- `build.sh`: Single CLI entry point (`kernel`, `rootfs`, `image`), shared by local builds and GitHub Actions.
+- `build.env`: Pinned upstream commits, URLs, checksums, and partition sizes.
+- `scripts/`: Linear stage scripts (`kernel.sh`, `rootfs.sh`, `image.sh`).
+- `packages/<distro>/<desktop>.txt`: Plain, user-editable package lists.
+- `firmware/`: Firmware manifest (`manifest.tsv`) and provenance notes (`README.md`). Never commit proprietary blobs or files with unconfirmed redistribution licenses.
+- `board/`: Board adaptations grouped by function (`audio/`, `bluetooth/`, `dracut/`, `modules/`) so each can later be packaged independently (DEB/RPM/PKGBUILD).
+
+## Coding Style
+
+- Use `#!/usr/bin/env bash` with `set -euo pipefail`.
+- Write shell scripts top-to-bottom. Avoid nested helper layers, implicit globals, and heavy abstractions; keep functions limited to cleanup traps when needed.
+- Always quote variables and keep scripts clean under `shellcheck`.
+- Never copy an entire Android vendor tree into Linux images; separate kernel firmware, sensor configs, and Android-only binaries explicitly.
+- Image scripts must operate strictly on new image files and never modify host disks or EFI NVRAM.
+- Do not preconfigure user passwords, passwordless `sudo`, display scaling, or input method overrides.
+
+## Maintenance
+
+- Use upstream `gaokun3-dev/linux` directly (`gaokun3_defconfig`, drivers, and DTS); do not duplicate kernel source, patches, DTS, or defconfigs here.
+- Keep `README.md` and `AGENTS.md` focused on current usage and rules; do not record changelogs, task history, or development logs in them.

@@ -1,5 +1,2 @@
-/build/
-/build-packages/
-/build-fedora/
-/build-ubuntu/
+/out/
 __pycache__/

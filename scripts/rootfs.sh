@@ -1,0 +1,122 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+REPO_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+# shellcheck source=../build.env
+. "$REPO_DIR/build.env"
+
+DISTRO="${1:-}"
+DESKTOP="${2:-}"
+
+if [[ "$DISTRO" != "ubuntu" || "$DESKTOP" != "gnome" ]]; then
+  echo "Currently only 'ubuntu gnome' is supported (got: '$DISTRO' '$DESKTOP')." >&2
+  exit 2
+fi
+
+if [[ "$EUID" -ne 0 ]]; then
+  echo "Please run as root: sudo ./build.sh rootfs ubuntu gnome" >&2
+  exit 1
+fi
+
+if [[ "$(uname -s)" != "Linux" || "$(uname -m)" != "aarch64" ]]; then
+  echo "Rootfs build requires an ARM64 Linux host (detected: $(uname -s)/$(uname -m))." >&2
+  exit 1
+fi
+
+for cmd in curl sha256sum tar mount umount chroot; do
+  command -v "$cmd" >/dev/null 2>&1 || { echo "Missing required tool: $cmd" >&2; exit 1; }
+done
+
+PKG_LIST="$REPO_DIR/packages/$DISTRO/$DESKTOP.txt"
+if [[ ! -f "$PKG_LIST" ]]; then
+  echo "Package list not found: $PKG_LIST" >&2
+  exit 1
+fi
+
+PACKAGES=()
+while IFS= read -r line || [[ -n "$line" ]]; do
+  line="${line%%#*}"
+  line="${line#"${line%%[![:space:]]*}"}"
+  line="${line%"${line##*[![:space:]]}"}"
+  [[ -n "$line" ]] && PACKAGES+=("$line")
+done < "$PKG_LIST"
+
+if [[ ${#PACKAGES[@]} -eq 0 ]]; then
+  echo "Package list is empty: $PKG_LIST" >&2
+  exit 1
+fi
+
+WORKDIR="${WORKDIR:-$REPO_DIR/out}"
+mkdir -p "$WORKDIR/cache" "$WORKDIR/rootfs"
+WORKDIR="$(cd -- "$WORKDIR" && pwd)"
+
+BASE_TAR="$WORKDIR/cache/ubuntu-base-${UBUNTU_VERSION}-base-arm64.tar.gz"
+ROOTFS_DIR="$WORKDIR/rootfs/${DISTRO}-${DESKTOP}"
+
+echo "==> Fetching Ubuntu Base ${UBUNTU_VERSION} ARM64"
+if [[ ! -f "$BASE_TAR" ]] || ! printf '%s  %s\n' "$UBUNTU_BASE_SHA256" "$BASE_TAR" | sha256sum -c - >/dev/null 2>&1; then
+  rm -f "$BASE_TAR"
+  curl -fsSL -o "$BASE_TAR" "$UBUNTU_BASE_URL"
+fi
+printf '%s  %s\n' "$UBUNTU_BASE_SHA256" "$BASE_TAR" | sha256sum -c -
+
+if [[ -d "$ROOTFS_DIR" ]] && grep -Fq " $ROOTFS_DIR" /proc/mounts; then
+  echo "Refusing to wipe rootfs with active mounts: $ROOTFS_DIR" >&2
+  exit 1
+fi
+
+echo "==> Extracting base rootfs into $ROOTFS_DIR"
+rm -rf "$ROOTFS_DIR"
+mkdir -p "$ROOTFS_DIR"
+tar --numeric-owner -xzf "$BASE_TAR" -C "$ROOTFS_DIR"
+
+cleanup() {
+  set +e
+  rm -f "$ROOTFS_DIR/usr/sbin/policy-rc.d"
+  umount "$ROOTFS_DIR/dev/pts" 2>/dev/null || true
+  umount "$ROOTFS_DIR/dev" 2>/dev/null || true
+  umount "$ROOTFS_DIR/proc" 2>/dev/null || true
+  umount "$ROOTFS_DIR/sys" 2>/dev/null || true
+  umount "$ROOTFS_DIR/run" 2>/dev/null || true
+}
+trap cleanup EXIT
+
+# Prevent packages from starting daemons inside the chroot.
+cat > "$ROOTFS_DIR/usr/sbin/policy-rc.d" <<'EOF'
+#!/bin/sh
+exit 101
+EOF
+chmod 0755 "$ROOTFS_DIR/usr/sbin/policy-rc.d"
+
+# Provide host DNS resolution for apt during chroot installation.
+rm -f "$ROOTFS_DIR/etc/resolv.conf"
+if [[ -s /run/systemd/resolve/resolv.conf ]]; then
+  cp /run/systemd/resolve/resolv.conf "$ROOTFS_DIR/etc/resolv.conf"
+else
+  cp /etc/resolv.conf "$ROOTFS_DIR/etc/resolv.conf"
+fi
+
+mount --bind /dev "$ROOTFS_DIR/dev"
+mount --bind /dev/pts "$ROOTFS_DIR/dev/pts"
+mount -t proc proc "$ROOTFS_DIR/proc"
+mount -t sysfs sys "$ROOTFS_DIR/sys"
+mount -t tmpfs tmpfs "$ROOTFS_DIR/run"
+
+echo "==> Installing packages from $PKG_LIST (${#PACKAGES[@]} entries)"
+chroot "$ROOTFS_DIR" /usr/bin/env DEBIAN_FRONTEND=noninteractive \
+  apt-get update
+chroot "$ROOTFS_DIR" /usr/bin/env DEBIAN_FRONTEND=noninteractive \
+  apt-get install -y "${PACKAGES[@]}"
+chroot "$ROOTFS_DIR" /usr/bin/env DEBIAN_FRONTEND=noninteractive \
+  apt-get clean
+
+# Remove temporary build-host DNS file and point to systemd-resolved stub if present.
+rm -f "$ROOTFS_DIR/etc/resolv.conf"
+if [[ -f "$ROOTFS_DIR/usr/lib/systemd/system/systemd-resolved.service" ]]; then
+  ln -s ../run/systemd/resolve/stub-resolv.conf "$ROOTFS_DIR/etc/resolv.conf"
+fi
+
+cleanup
+trap - EXIT
+
+echo "Rootfs build complete: $ROOTFS_DIR"
