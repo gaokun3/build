@@ -115,44 +115,23 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ inputs.release_tag }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          MANIFEST="$(ls out/artifacts/*.manifest.txt | head -n 1)"
-          # shellcheck disable=SC1090
-          . "$MANIFEST"
+          set -euo pipefail
           TAG="${RELEASE_TAG:-v$(date -u +%Y.%m.%d)}"
-          NOTES_FILE="$(mktemp)"
-          cat > "$NOTES_FILE" <<EOF
-          Huawei MateBook E Go (Gaokun3 / SC8280XP) ARM64 Linux desktop images.
 
-          ## Build Info
-          - **Kernel**: \`${kernel_release}\` (\`${kernel_repo}\` @ \`${kernel_commit}\`, DTB \`${kernel_dtb}\`)
-          - **Userspace Packages**: \`gaokun3/packages\` \`${packages_release}\` (sensors, fingerprint, camera, VA-API)
-          - **Boot**: \`${bootloader}\` + UKI (\`${boot_format}\`, \`default @saved\`) + \`dracut\`
-          - **Partition Layout**: GPT (\`${efi_size_mib} MiB\` FAT32 ESP + \`${root_size_mib} MiB\` ext4 root)
-          - **Build Repo Commit**: \`${build_repo_commit}\`
-          - **Workflow Run**: ${RUN_URL}
+          if ! gh release view "$TAG" -R "$REPO" >/dev/null 2>&1; then
+            # Another image build may create this release at the same time.
+            gh release create "$TAG" -R "$REPO" --target "$GITHUB_SHA" \
+              --title "Gaokun3 Linux Images ${TAG}" --notes-file - <<'EOF' || gh release view "$TAG" -R "$REPO" >/dev/null
+          ARM64 desktop images for the Huawei MateBook E Go (Gaokun3 / SC8280XP).
 
-          ## Files
-          - \`*.img.zst\`: zstd-compressed raw GPT disk image
-          - \`*.sha256\`: SHA-256 checksums for raw and compressed images
-          - \`*.manifest.txt\`: full build metadata
+          Choose the `*.img.zst` for your distribution (Ubuntu, Debian, Fedora, or Arch Linux ARM) and desktop (GNOME or KDE). Images appear here as their builds finish.
 
-          > Images keep upstream repos and desktop defaults with no preset password. First boot runs GNOME Initial Setup, Plasma Setup (Fedora KDE), or the \`tty1\` first-boot user prompt (Ubuntu/Debian/Arch KDE).
+          Each image has a matching `*.sha256` file with checksums for the compressed and raw disk images. The matching `*.manifest.txt` records its kernel, userspace package release, and build commit.
           EOF
-
-          if gh release view "$TAG" -R "$REPO" >/dev/null 2>&1; then
-            gh release upload "$TAG" -R "$REPO" \
-              out/artifacts/*.img.zst \
-              out/artifacts/*.sha256 \
-              out/artifacts/*.manifest.txt \
-              --clobber
-          else
-            gh release create "$TAG" -R "$REPO" \
-              --target "${GITHUB_REF_NAME}" \
-              --title "Gaokun3 Linux Images ${TAG}" \
-              --notes-file "$NOTES_FILE" \
-              out/artifacts/*.img.zst \
-              out/artifacts/*.sha256 \
-              out/artifacts/*.manifest.txt
           fi
+
+          gh release upload "$TAG" -R "$REPO" --clobber \
+            out/artifacts/*.img.zst \
+            out/artifacts/*.sha256 \
+            out/artifacts/*.manifest.txt
