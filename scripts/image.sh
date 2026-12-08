@@ -137,6 +137,8 @@ install -Dm0644 "$REPO_DIR/board/audio/sc8280xp.conf" \
   "$MNT/usr/share/alsa/ucm2/Qualcomm/sc8280xp/sc8280xp.conf"
 install -Dm0644 "$REPO_DIR/board/audio/HUAWEI-Gaokun3.conf" \
   "$MNT/usr/share/alsa/ucm2/Qualcomm/sc8280xp/HUAWEI-Gaokun3.conf"
+install -Dm0644 "$REPO_DIR/board/audio/HUAWEI-Gaokun3-HiFi.conf" \
+  "$MNT/usr/share/alsa/ucm2/Qualcomm/sc8280xp/HUAWEI-Gaokun3-HiFi.conf"
 install -Dm0644 "$REPO_DIR/board/audio/51-gaokun-audio.conf" \
   "$MNT/etc/wireplumber/wireplumber.conf.d/51-gaokun-audio.conf"
 
