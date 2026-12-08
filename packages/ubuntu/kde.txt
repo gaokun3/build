@@ -19,3 +19,4 @@ htop
 hexagonrpcd
 protection-domain-mapper
 qrtr-tools
+fprintd

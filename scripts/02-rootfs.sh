@@ -71,6 +71,31 @@ WORKDIR="$(cd -- "$WORKDIR" && pwd)"
 
 ROOTFS_DIR="$WORKDIR/rootfs/${DISTRO}-${DESKTOP}"
 
+case "$DISTRO" in
+  ubuntu) PACKAGES_SHA256="$PACKAGES_SHA256_UBUNTU" ;;
+  debian) PACKAGES_SHA256="$PACKAGES_SHA256_DEBIAN" ;;
+  fedora) PACKAGES_SHA256="$PACKAGES_SHA256_FEDORA" ;;
+  arch)   PACKAGES_SHA256="$PACKAGES_SHA256_ARCH" ;;
+esac
+
+GAOKUN_PKGS_TAR="$WORKDIR/cache/gaokun3-packages-${DISTRO}-${PACKAGES_RELEASE}.tar.gz"
+GAOKUN_PKGS_URL="${PACKAGES_BASE_URL}/gaokun3-packages-${DISTRO}-arm64.tar.gz"
+echo "==> Fetching Gaokun3 userspace packages (${DISTRO}, ${PACKAGES_RELEASE})"
+if [[ ! -f "$GAOKUN_PKGS_TAR" ]] || ! printf '%s  %s\n' "$PACKAGES_SHA256" "$GAOKUN_PKGS_TAR" | sha256sum -c - >/dev/null 2>&1; then
+  rm -f "$GAOKUN_PKGS_TAR"
+  curl -fsSL --retry 3 -o "$GAOKUN_PKGS_TAR" "$GAOKUN_PKGS_URL"
+fi
+printf '%s  %s\n' "$PACKAGES_SHA256" "$GAOKUN_PKGS_TAR" | sha256sum -c -
+
+GAOKUN_PKGS_DIR="$WORKDIR/cache/gaokun3-packages-${DISTRO}-${PACKAGES_RELEASE}"
+rm -rf "$GAOKUN_PKGS_DIR"
+mkdir -p "$GAOKUN_PKGS_DIR"
+tar -xzf "$GAOKUN_PKGS_TAR" -C "$GAOKUN_PKGS_DIR"
+(
+  cd "$GAOKUN_PKGS_DIR"
+  sha256sum -c SHA256SUMS >/dev/null
+)
+
 if [[ -d "$ROOTFS_DIR" ]] && grep -Fq " $ROOTFS_DIR" /proc/mounts; then
   echo "Refusing to wipe rootfs with active mounts: $ROOTFS_DIR" >&2
   exit 1
@@ -110,6 +135,7 @@ case "$DISTRO" in
     "$CONTAINER_RUNTIME" run --rm --privileged \
       -v "$ROOTFS_DIR:/target" \
       -v "$DNF_CACHE:/dnf-cache" \
+      -v "$GAOKUN_PKGS_DIR:/gaokun3-pkgs:ro" \
       "$FEDORA_CONTAINER" \
       bash -euo pipefail -c '
         # Remove container-only language/doc limits before installing a full desktop rootfs.
@@ -125,6 +151,14 @@ case "$DISTRO" in
           --setopt=install_weak_deps=True \
           --exclude=kernel,kernel-core,kernel-modules,kernel-modules-core \
           -y install "${@:2}"
+        dnf5 \
+          --installroot=/target \
+          --releasever="$1" \
+          --use-host-config \
+          --setopt=cachedir=/dnf-cache \
+          --setopt=keepcache=True \
+          --setopt=tsflags= \
+          -y install /gaokun3-pkgs/*.rpm
       ' -- "$FEDORA_VERSION" "${PACKAGES[@]}"
 
     rm -f "$ROOTFS_DIR/etc/resolv.conf"
@@ -157,6 +191,7 @@ case "$DISTRO" in
 
     cleanup_arch() {
       set +e
+      umount "$ARCH_BOOT/mnt/gaokun3-pkgs" 2>/dev/null || true
       umount "$ARCH_BOOT/mnt/target" 2>/dev/null || true
       umount "$ARCH_BOOT/var/cache/pacman/pkg" 2>/dev/null || true
       umount "$ARCH_BOOT/dev/pts" 2>/dev/null || true
@@ -175,7 +210,7 @@ case "$DISTRO" in
       cp /etc/resolv.conf "$ARCH_BOOT/etc/resolv.conf"
     fi
 
-    mkdir -p "$ARCH_BOOT/mnt/target" "$ARCH_BOOT/var/cache/pacman/pkg"
+    mkdir -p "$ARCH_BOOT/mnt/target" "$ARCH_BOOT/mnt/gaokun3-pkgs" "$ARCH_BOOT/var/cache/pacman/pkg"
     mount --bind "$ARCH_BOOT" "$ARCH_BOOT"
     mount --make-private "$ARCH_BOOT"
     mount --bind /dev "$ARCH_BOOT/dev"
@@ -189,6 +224,8 @@ case "$DISTRO" in
     mount --make-private "$ARCH_BOOT/var/cache/pacman/pkg"
     mount --bind "$ROOTFS_DIR" "$ARCH_BOOT/mnt/target"
     mount --make-private "$ARCH_BOOT/mnt/target"
+    mount --bind "$GAOKUN_PKGS_DIR" "$ARCH_BOOT/mnt/gaokun3-pkgs"
+    mount --make-private "$ARCH_BOOT/mnt/gaokun3-pkgs"
 
     echo "==> Installing Arch Linux ARM packages via pacstrap (${#PACKAGES[@]} entries)"
     chroot "$ARCH_BOOT" /usr/bin/env LC_ALL=C bash -euo pipefail -c '
@@ -198,6 +235,10 @@ case "$DISTRO" in
       fi
       pacman -Sy --noconfirm --needed arch-install-scripts
       pacstrap -K -c /mnt/target "$@"
+      mkdir -p /mnt/target/tmp/gaokun3-pkgs
+      cp /mnt/gaokun3-pkgs/*.pkg.tar.zst /mnt/target/tmp/gaokun3-pkgs/
+      arch-chroot /mnt/target pacman -U --noconfirm /tmp/gaokun3-pkgs/*.pkg.tar.zst
+      rm -rf /mnt/target/tmp/gaokun3-pkgs
       if [[ -f /mnt/target/etc/locale.gen ]]; then
         sed -i -E \
           -e "s/^# *(en_US\.UTF-8 UTF-8)/\1/" \
@@ -258,6 +299,19 @@ chroot "$ROOTFS_DIR" /usr/bin/env LC_ALL=C DEBIAN_FRONTEND=noninteractive \
   apt-get update
 chroot "$ROOTFS_DIR" /usr/bin/env LC_ALL=C DEBIAN_FRONTEND=noninteractive \
   apt-get install -y "${PACKAGES[@]}"
+
+echo "==> Installing Gaokun3 userspace packages (${PACKAGES_RELEASE})"
+mkdir -p "$ROOTFS_DIR/tmp/gaokun3-pkgs"
+cp "$GAOKUN_PKGS_DIR"/*.deb "$ROOTFS_DIR/tmp/gaokun3-pkgs/"
+chroot "$ROOTFS_DIR" /usr/bin/env LC_ALL=C DEBIAN_FRONTEND=noninteractive \
+  bash -euo pipefail -c '
+    apt-get install -y --allow-downgrades /tmp/gaokun3-pkgs/*.deb
+    for deb in /tmp/gaokun3-pkgs/*.deb; do
+      pkg="$(dpkg-deb -f "$deb" Package)"
+      apt-mark hold "$pkg"
+    done
+  '
+rm -rf "$ROOTFS_DIR/tmp/gaokun3-pkgs"
 
 if [[ "$DISTRO" == "debian" && -f "$ROOTFS_DIR/etc/locale.gen" ]]; then
   sed -i -E \

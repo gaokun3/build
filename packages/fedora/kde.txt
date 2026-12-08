@@ -1,8 +1,7 @@
 # Fedora 45 KDE Plasma package list for Huawei MateBook E Go (gaokun3)
 # Lines starting with '#' and empty lines are ignored.
 # Installed via DNF5 with mandatory group packages and weak deps enabled.
-# Kernel, GRUB, and generic firmware are excluded; board files come from build.
-# Note: iio-sensor-proxy is intentionally omitted (default SLPI tcs3701 DRI SUID triggers SLPI crash).
+# Kernel, GRUB, and generic firmware are excluded; board files and Gaokun3 userspace packages come from build.
 
 # Base system & groups
 @core
@@ -48,6 +47,7 @@ systemd-oomd-defaults
 tuned-ppd
 openssh-server
 qrtr
+fprintd
 
 # Boot, SELinux, audio UCM, and Freedreno/Mesa GPU
 dracut

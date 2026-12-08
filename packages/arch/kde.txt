@@ -1,7 +1,7 @@
 # Arch Linux ARM KDE Plasma package list for Huawei MateBook E Go (gaokun3)
 # Lines starting with '#' and empty lines are ignored.
 # Installed via pacstrap without pulling a generic distro kernel or full Plasma group.
-# Note: iio-sensor-proxy is intentionally omitted (default SLPI tcs3701 DRI SUID triggers SLPI crash).
+# Gaokun3 userspace packages (qrtr, pd-mapper, hexagonrpc, libssc, libfprint) are installed from gaokun3/packages.
 
 # Base system & boot
 base
@@ -25,6 +25,8 @@ alsa-ucm-conf
 mesa
 vulkan-freedreno
 power-profiles-daemon
+iio-sensor-proxy
+fprintd
 xorg-xwayland
 
 # KDE Plasma desktop, Plasma Login Manager, and core apps

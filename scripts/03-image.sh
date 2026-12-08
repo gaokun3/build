@@ -152,11 +152,13 @@ install -Dm0755 "$REPO_DIR/board/bluetooth/patch-nvm-bdaddr.py" \
 install -Dm0644 "$REPO_DIR/board/bluetooth/patch-nvm-bdaddr.service" \
   "$MNT/etc/systemd/system/patch-nvm-bdaddr.service"
 
-# Initramfs, kernel modules, and fingerprint firmware paths
+# Initramfs, kernel modules, and fingerprint firmware paths + fprintd drop-in
 install -Dm0644 "$REPO_DIR/board/dracut/90-gaokun3.conf" \
   "$MNT/etc/dracut.conf.d/90-gaokun3.conf"
 install -Dm0644 "$REPO_DIR/board/fingerprint/gaokun3-fpcmd.conf" \
   "$MNT/etc/modprobe.d/gaokun3-fpcmd.conf"
+install -Dm0644 "$REPO_DIR/board/fingerprint/10-gaokun.conf" \
+  "$MNT/etc/systemd/system/fprintd.service.d/10-gaokun.conf"
 rsync -rlptD --chown=root:root --chmod=Du=rwx,Dgo=rx,Fa+rX,Fgo-w \
   "$REPO_DIR/board/modules/" "$MNT/etc/"
 
@@ -183,10 +185,10 @@ if [[ "$DESKTOP" == "kde" && "$DISTRO" != "fedora" ]]; then
     "$MNT/etc/systemd/system/gaokun3-firstboot-user.service"
 fi
 
-# Fedora: exclude distro kernel packages, disable dracut rescue entry, and seed basic locale/keymap/tz.
+# Fedora: exclude distro kernel & Gaokun3-patched packages, disable dracut rescue entry, and seed basic locale/keymap/tz.
 if [[ "$DISTRO" == "fedora" ]]; then
   if [[ -f "$MNT/etc/dnf/dnf.conf" ]] && ! grep -q '^excludepkgs=' "$MNT/etc/dnf/dnf.conf"; then
-    printf '\nexcludepkgs=kernel,kernel-core,kernel-modules,kernel-modules-core\n' >> "$MNT/etc/dnf/dnf.conf"
+    printf '\nexcludepkgs=kernel,kernel-core,kernel-modules,kernel-modules-core,hexagonrpc,libssc,iio-sensor-proxy,libfprint\n' >> "$MNT/etc/dnf/dnf.conf"
   fi
   install -d "$MNT/etc/kernel/install.d"
   ln -sf /dev/null "$MNT/etc/kernel/install.d/51-dracut-rescue.install"
@@ -195,11 +197,14 @@ if [[ "$DISTRO" == "fedora" ]]; then
   ln -sf ../usr/share/zoneinfo/UTC "$MNT/etc/localtime"
 fi
 
-# Arch Linux ARM: enable wheel sudoers (with password) and seed basic locale/keymap/tz.
+# Arch Linux ARM: enable wheel sudoers (with password), protect Gaokun3-patched packages, and seed basic locale/keymap/tz.
 if [[ "$DISTRO" == "arch" ]]; then
   install -d -m 0750 "$MNT/etc/sudoers.d"
   printf '%%wheel ALL=(ALL:ALL) ALL\n' > "$MNT/etc/sudoers.d/10-wheel"
   chmod 0440 "$MNT/etc/sudoers.d/10-wheel"
+  if [[ -f "$MNT/etc/pacman.conf" ]] && ! grep -q '^IgnorePkg' "$MNT/etc/pacman.conf"; then
+    sed -i 's/^#IgnorePkg[[:space:]]*=.*/IgnorePkg = hexagonrpc libssc libfprint/' "$MNT/etc/pacman.conf"
+  fi
   printf 'LANG=en_US.UTF-8\n' > "$MNT/etc/locale.conf"
   printf 'KEYMAP=us\n' > "$MNT/etc/vconsole.conf"
   ln -sf ../usr/share/zoneinfo/UTC "$MNT/etc/localtime"
@@ -354,6 +359,7 @@ kernel_commit=${KERNEL_COMMIT}
 kernel_defconfig=${KERNEL_DEFCONFIG}
 kernel_release=${KREL}
 kernel_dtb=${KERNEL_DTB}
+packages_release=${PACKAGES_RELEASE}
 firmware_source=local
 bootloader=systemd-boot
 boot_format=uki

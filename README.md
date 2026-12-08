@@ -28,8 +28,8 @@ sudo ./build.sh image ubuntu gnome
 
 Stages:
 
-- `kernel` (`scripts/01-kernel.sh`): Fetches the pinned commit from `gaokun3-dev/linux`, builds `Image`, modules, and DTB with `gaokun3_defconfig`, and records the actual `kernelrelease`.
-- `rootfs` (`scripts/02-rootfs.sh`): Builds the target rootfs from `packages/<distro>/<desktop>.txt`:
+- `kernel` (`scripts/01-kernel.sh`): Fetches the pinned commit from `gaokun3/linux` (`dev` branch), builds `Image`, modules, and DTB with `gaokun3_defconfig`, and records the actual `kernelrelease`.
+- `rootfs` (`scripts/02-rootfs.sh`): Builds the target rootfs from `packages/<distro>/<desktop>.txt` and installs the pinned sensor/fingerprint packages from `gaokun3/packages`:
   - `ubuntu`: Official Ubuntu Base 26.04.1 ARM64 tarball + chroot `apt-get` (default recommends).
   - `debian`: `debootstrap --variant=minbase` for Debian 14 (`forky`) + chroot `apt-get` (default recommends).
   - `fedora`: Official `fedora:45` container (`docker` or `podman`) running `dnf5 --installroot` with mandatory group packages and weak dependencies enabled.
@@ -40,7 +40,7 @@ Stages:
 
 ## Configuration
 
-- `build.env`: Pins kernel repo/commit/DTB/cmdline, upstream distro sources (Ubuntu Base, Debian, Fedora container, Arch Linux ARM bootstrap), and partition sizes.
+- `build.env`: Pins kernel repo/commit/DTB/cmdline, `gaokun3/packages` release tag/SHA-256, upstream distro sources, and partition sizes.
 - `packages/<distro>/<desktop>.txt`: Editable package lists for each distro and desktop combination.
 - `firmware/`: Local firmware files and `SHA256SUMS` (see [`firmware/README.md`](firmware/README.md)).
 - `board/`: Feature-organized board configuration (`audio/`, `bluetooth/`, `dracut/`, `fingerprint/`, `firstboot/`, `modules/`, `sddm/`, `sensors/`).

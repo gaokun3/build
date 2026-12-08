@@ -30,3 +30,5 @@ htop
 hexagonrpcd
 protection-domain-mapper
 qrtr-tools
+iio-sensor-proxy
+fprintd
