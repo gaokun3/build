@@ -160,6 +160,10 @@ install -Dm0644 "$REPO_DIR/board/fingerprint/10-gaokun.conf" \
 rsync -rlptD --chown=root:root --chmod=Du=rwx,Dgo=rx,Fa+rX,Fgo-w \
   "$REPO_DIR/board/modules/" "$MNT/etc/"
 
+# Camera (prefer qcom-ife hardware ISP pipeline with simple fallback)
+install -Dm0644 "$REPO_DIR/board/camera/configuration.yaml" \
+  "$MNT/etc/libcamera/configuration.yaml"
+
 # Sensors (SLPI hexagonrpcd root + systemd drop-in)
 install -Dm0644 "$REPO_DIR/board/sensors/hexagonrpcd-gaokun3.conf" \
   "$MNT/etc/systemd/system/hexagonrpcd.service.d/gaokun3.conf"
@@ -186,7 +190,7 @@ fi
 # Fedora: exclude distro kernel & Gaokun3-patched packages, disable dracut rescue entry, and seed basic locale/keymap/tz.
 if [[ "$DISTRO" == "fedora" ]]; then
   if [[ -f "$MNT/etc/dnf/dnf.conf" ]] && ! grep -q '^excludepkgs=' "$MNT/etc/dnf/dnf.conf"; then
-    printf '\nexcludepkgs=kernel,kernel-core,kernel-modules,kernel-modules-core,hexagonrpc,libssc,iio-sensor-proxy,libfprint\n' >> "$MNT/etc/dnf/dnf.conf"
+    printf '\nexcludepkgs=kernel,kernel-core,kernel-modules,kernel-modules-core,hexagonrpc,libssc,iio-sensor-proxy,libfprint,libcamera-gaokun,pipewire-plugin-libcamera\n' >> "$MNT/etc/dnf/dnf.conf"
   fi
   install -d "$MNT/etc/kernel/install.d"
   ln -sf /dev/null "$MNT/etc/kernel/install.d/51-dracut-rescue.install"
@@ -201,7 +205,7 @@ if [[ "$DISTRO" == "arch" ]]; then
   printf '%%wheel ALL=(ALL:ALL) ALL\n' > "$MNT/etc/sudoers.d/10-wheel"
   chmod 0440 "$MNT/etc/sudoers.d/10-wheel"
   if [[ -f "$MNT/etc/pacman.conf" ]] && ! grep -q '^IgnorePkg' "$MNT/etc/pacman.conf"; then
-    sed -i 's/^#IgnorePkg[[:space:]]*=.*/IgnorePkg = hexagonrpc libssc libfprint/' "$MNT/etc/pacman.conf"
+    sed -i 's/^#IgnorePkg[[:space:]]*=.*/IgnorePkg = hexagonrpc libssc libfprint libcamera-gaokun pipewire-libcamera/' "$MNT/etc/pacman.conf"
   fi
   printf 'LANG=en_US.UTF-8\n' > "$MNT/etc/locale.conf"
   printf 'KEYMAP=us\n' > "$MNT/etc/vconsole.conf"

@@ -40,7 +40,7 @@ jobs:
     runs-on: ubuntu-26.04-arm
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Load build config
         run: |
@@ -60,7 +60,7 @@ jobs:
 
       - name: Restore staged kernel cache
         id: kernel-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: |
             out/kernel/install
@@ -70,7 +70,7 @@ jobs:
 
       - name: Restore ccache
         if: steps.kernel-cache.outputs.cache-hit != 'true'
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/ccache
           key: ccache-arm64-${{ env.KERNEL_COMMIT }}-${{ github.run_id }}
@@ -86,7 +86,7 @@ jobs:
 
       - name: Save staged kernel cache
         if: steps.kernel-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: |
             out/kernel/install
@@ -101,7 +101,7 @@ jobs:
         run: sudo ./build.sh image "${{ inputs.distro }}" "${{ inputs.desktop }}"
 
       - name: Upload image artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ inputs.distro }}-${{ inputs.desktop }}-gaokun3
           path: |
@@ -127,7 +127,7 @@ jobs:
 
           ## Build Info
           - **Kernel**: \`${kernel_release}\` (\`${kernel_repo}\` @ \`${kernel_commit}\`, DTB \`${kernel_dtb}\`)
-          - **Userspace Packages**: \`gaokun3/packages\` \`${packages_release}\` (sensors & fingerprint)
+          - **Userspace Packages**: \`gaokun3/packages\` \`${packages_release}\` (sensors, fingerprint, camera)
           - **Boot**: \`${bootloader}\` + UKI (\`${boot_format}\`, \`default @saved\`) + \`dracut\`
           - **Partition Layout**: GPT (\`${efi_size_mib} MiB\` FAT32 ESP + \`${root_size_mib} MiB\` ext4 root)
           - **Build Repo Commit**: \`${build_repo_commit}\`
