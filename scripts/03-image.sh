@@ -362,17 +362,26 @@ sync
 cleanup
 trap - EXIT
 
-echo "==> Compressing image and writing checksums"
-zstd -T0 -19 -f "$IMAGE_RAW" -o "$IMAGE_ZST"
+if [[ "${SKIP_COMPRESS:-0}" == "1" ]]; then
+  echo "==> Skipping zstd compression (SKIP_COMPRESS=1) and writing checksum"
+  (
+    cd "$ARTIFACTS_DIR"
+    sha256sum "$(basename "$IMAGE_RAW")" > "$SHA256_FILE"
+  )
+  ZST_SIZE=0
+else
+  echo "==> Compressing image and writing checksums"
+  zstd -T0 -19 -f "$IMAGE_RAW" -o "$IMAGE_ZST"
 
-(
-  cd "$ARTIFACTS_DIR"
-  sha256sum "$(basename "$IMAGE_RAW")" "$(basename "$IMAGE_ZST")" > "$SHA256_FILE"
-)
+  (
+    cd "$ARTIFACTS_DIR"
+    sha256sum "$(basename "$IMAGE_RAW")" "$(basename "$IMAGE_ZST")" > "$SHA256_FILE"
+  )
+  ZST_SIZE="$(stat -c '%s' "$IMAGE_ZST")"
+fi
 
 BUILD_COMMIT="$(git -C "$REPO_DIR" rev-parse --short HEAD 2>/dev/null || echo unknown)"
 RAW_SIZE="$(stat -c '%s' "$IMAGE_RAW")"
-ZST_SIZE="$(stat -c '%s' "$IMAGE_ZST")"
 
 cat > "$MANIFEST_FILE" <<EOF
 image_name=${IMAGE_NAME}
@@ -403,11 +412,17 @@ compressed_size_bytes=${ZST_SIZE}
 EOF
 
 if [[ -n "${SUDO_UID:-}" && -n "${SUDO_GID:-}" ]]; then
-  chown "$SUDO_UID:$SUDO_GID" "$IMAGE_RAW" "$IMAGE_ZST" "$SHA256_FILE" "$MANIFEST_FILE"
+  if [[ "${SKIP_COMPRESS:-0}" == "1" ]]; then
+    chown "$SUDO_UID:$SUDO_GID" "$IMAGE_RAW" "$SHA256_FILE" "$MANIFEST_FILE"
+  else
+    chown "$SUDO_UID:$SUDO_GID" "$IMAGE_RAW" "$IMAGE_ZST" "$SHA256_FILE" "$MANIFEST_FILE"
+  fi
 fi
 
 echo "Image build complete:"
 echo "  raw:        $IMAGE_RAW"
-echo "  compressed: $IMAGE_ZST"
+if [[ "${SKIP_COMPRESS:-0}" != "1" ]]; then
+  echo "  compressed: $IMAGE_ZST"
+fi
 echo "  checksums:  $SHA256_FILE"
 echo "  manifest:   $MANIFEST_FILE"
