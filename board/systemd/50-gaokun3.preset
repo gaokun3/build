@@ -1,0 +1,10 @@
+# Gaokun3: keep the board services enabled. Fedora (and any distro that runs
+# `systemctl preset-all` on first boot) would otherwise reset them to the
+# vendor default (disabled), leaving sensors, Bluetooth BDADDR patching and
+# SSH inactive.
+enable sshd.service
+enable ssh.service
+enable patch-nvm-bdaddr.service
+enable pd-mapper.service
+enable hexagonrpcd.service
+enable qrtr-ns.service

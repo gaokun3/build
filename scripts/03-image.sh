@@ -183,6 +183,18 @@ install -d "$MNT/usr/share/gaokun3/hexagonrpcd-root"
 rsync -rlptD --chown=root:root --chmod=Du=rwx,Dgo=rx,Fa+rX,Fgo-w \
   "$REPO_DIR/board/sensors/hexagonrpcd-root/" "$MNT/usr/share/gaokun3/hexagonrpcd-root/"
 
+# Keep board services enabled across first-boot `preset-all` (Fedora resets them).
+install -Dm0644 "$REPO_DIR/board/systemd/50-gaokun3.preset" \
+  "$MNT/usr/lib/systemd/system-preset/50-gaokun3.preset"
+
+# Fedora SELinux: allow fprintd to use the gaokun3 fingerprint device and GPIO reset.
+if [[ "$DISTRO" == "fedora" ]]; then
+  install -d "$MNT/usr/share/gaokun3/selinux"
+  install -m 0644 "$REPO_DIR/board/selinux/gaokun3_fprint.te" \
+    "$REPO_DIR/board/selinux/gaokun3_fprint.fc" \
+    "$MNT/usr/share/gaokun3/selinux/"
+fi
+
 # Ubuntu/Debian KDE: ensure SDDM runs on Wayland (for DRM panel orientation).
 if [[ "$DESKTOP" == "kde" && ( "$DISTRO" == "ubuntu" || "$DISTRO" == "debian" ) ]]; then
   if [[ ! -f "$MNT/etc/sddm.conf.d/10-wayland.conf" ]]; then
@@ -260,6 +272,13 @@ depmod -a "$KREL"
 
 if [[ "$DISTRO" == "fedora" ]]; then
   rpm --rebuilddb
+  (
+    cd /usr/share/gaokun3/selinux
+    checkmodule -M -m -o /tmp/gaokun3_fprint.mod gaokun3_fprint.te
+    semodule_package -o /tmp/gaokun3_fprint.pp -m /tmp/gaokun3_fprint.mod -f gaokun3_fprint.fc
+    semodule -i /tmp/gaokun3_fprint.pp
+    rm -f /tmp/gaokun3_fprint.mod /tmp/gaokun3_fprint.pp
+  )
 fi
 
 case "${DISTRO}:${DESKTOP}" in
