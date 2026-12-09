@@ -17,6 +17,7 @@ bluez
 alsa-ucm-conf
 gnome-core
 gnome-initial-setup
+gnome-software
 gnome-tweaks
 gnome-extensions-app
 ibus-libpinyin

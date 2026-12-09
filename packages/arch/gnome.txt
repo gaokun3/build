@@ -34,6 +34,7 @@ gdm
 gnome-shell
 gnome-session
 gnome-control-center
+gnome-software
 gnome-tweaks
 gnome-extensions-app
 gnome-initial-setup
