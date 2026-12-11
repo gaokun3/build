@@ -46,10 +46,17 @@ if [[ ! -d "$ROOTFS_DIR/etc" ]]; then
   exit 1
 fi
 
+SENSOR_SHA_VAR="SENSORS_CONFIG_SHA256_${DISTRO^^}"
+SENSOR_LOCK="$ROOTFS_DIR/usr/share/gaokun3/sensors-config.build-sha256"
+if [[ ! -f "$SENSOR_LOCK" || "$(<"$SENSOR_LOCK")" != "${!SENSOR_SHA_VAR}" ]]; then
+  echo "Sensor package does not match this build. Run 'sudo ./build.sh rootfs $DISTRO $DESKTOP' first." >&2
+  exit 1
+fi
+
 KREL="$(<"$KREL_FILE")"
 mkdir -p "$ARTIFACTS_DIR"
 
-echo "==> Verifying local firmware and sensor configs"
+echo "==> Verifying local firmware and the sensor companion binary"
 (
   cd "$FW_DIR"
   sha256sum -c SHA256SUMS >/dev/null
@@ -174,14 +181,9 @@ install -Dm0644 "$REPO_DIR/board/vaapi/90-gaokun3-vaapi.conf" \
 install -Dm0644 "$REPO_DIR/board/vaapi/gaokun3-vaapi.sh" \
   "$MNT/etc/profile.d/gaokun3-vaapi.sh"
 
-# Sensors (SLPI hexagonrpcd root + systemd drop-in + udev accel rule)
-install -Dm0644 "$REPO_DIR/board/sensors/hexagonrpcd-gaokun3.conf" \
-  "$MNT/etc/systemd/system/hexagonrpcd.service.d/gaokun3.conf"
-install -Dm0644 "$REPO_DIR/board/sensors/99-gaokun3-sensors.rules" \
-  "$MNT/etc/udev/rules.d/99-gaokun3-sensors.rules"
-install -d "$MNT/usr/share/gaokun3/hexagonrpcd-root"
-rsync -rlptD --chown=root:root --chmod=Du=rwx,Dgo=rx,Fa+rX,Fgo-w \
-  "$REPO_DIR/board/sensors/hexagonrpcd-root/" "$MNT/usr/share/gaokun3/hexagonrpcd-root/"
+# Firmware companion stays separate from the package-owned sensor config.
+install -Dm0644 "$REPO_DIR/board/sensors/hexagonrpcd-root/dsp/sdsp/RSCS.bin" \
+  "$MNT/usr/share/gaokun3/hexagonrpcd-root/dsp/sdsp/RSCS.bin"
 
 # Keep board services enabled across first-boot `preset-all` (Fedora resets them).
 install -Dm0644 "$REPO_DIR/board/systemd/50-gaokun3.preset" \
@@ -415,6 +417,8 @@ kernel_defconfig=${KERNEL_DEFCONFIG}
 kernel_release=${KREL}
 kernel_dtb=${KERNEL_DTB}
 packages_release=${PACKAGES_RELEASE}
+sensors_config_release=${SENSORS_CONFIG_RELEASE}
+sensors_config_sha256=${!SENSOR_SHA_VAR}
 firmware_source=local
 bootloader=systemd-boot
 boot_format=uki

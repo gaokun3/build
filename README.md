@@ -34,9 +34,14 @@ Stages:
   - `debian`: `debootstrap --variant=minbase` for Debian 14 (`forky`) + chroot `apt-get` (default recommends).
   - `fedora`: Official `fedora:45` container (`docker` or `podman`) running `dnf5 --installroot` with mandatory group packages and weak dependencies enabled.
   - `arch`: Cached official Arch Linux ARM bootstrapper running `pacstrap -K`.
-- `image` (`scripts/03-image.sh`): Verifies local firmware and sensor configs, creates a GPT disk image (`1 GiB` FAT32 ESP + `11 GiB` ext4 root), applies `board/` adaptations, generates the initramfs with `dracut`, builds a UKI (`EFI/Linux/<distro>-<kernelrelease>.efi`) for `systemd-boot`, applies offline SELinux labeling on Fedora, and compresses the image.
+- `image` (`scripts/03-image.sh`): Verifies local firmware and the sensor companion, creates a GPT disk image (`1 GiB` FAT32 ESP + `11 GiB` ext4 root), applies `board/` adaptations, generates the initramfs with `dracut`, builds a UKI (`EFI/Linux/<distro>-<kernelrelease>.efi`) for `systemd-boot`, applies offline SELinux labeling on Fedora, and compresses the image.
 
 `image` only touches newly created image files; it never modifies host disks or EFI NVRAM. Local runs and `.github/workflows/build-image.yml` execute the same `./build.sh` commands.
+
+The SSC profile is provided by the versioned **gaokun3-sensors-config** package,
+pinned separately from the userspace bundle. The image supplies the existing
+RSCS.bin companion and chooses which services to enable. Rebuild rootfs before
+assembling an image after changing this pin.
 
 ## Configuration
 

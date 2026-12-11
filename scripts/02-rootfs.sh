@@ -96,6 +96,34 @@ tar -xzf "$GAOKUN_PKGS_TAR" -C "$GAOKUN_PKGS_DIR"
   sha256sum -c SHA256SUMS >/dev/null
 )
 
+# Install the standalone board profile in the same native package transaction.
+case "$DISTRO" in
+  ubuntu|debian) SENSOR_PKG="gaokun3-sensors-config_${SENSORS_CONFIG_VERSION}-1_all.deb" ;;
+  fedora) SENSOR_PKG="gaokun3-sensors-config-${SENSORS_CONFIG_VERSION}-1.noarch.rpm" ;;
+  arch) SENSOR_PKG="gaokun3-sensors-config-${SENSORS_CONFIG_VERSION}-1-any.pkg.tar.zst" ;;
+esac
+SENSOR_SHA_VAR="SENSORS_CONFIG_SHA256_${DISTRO^^}"
+SENSOR_SHA="${!SENSOR_SHA_VAR}"
+SENSOR_ASSET="$WORKDIR/cache/$SENSOR_PKG"
+echo "==> Fetching the board sensor package ($SENSORS_CONFIG_RELEASE)"
+if [[ ! -f "$SENSOR_ASSET" ]] || ! printf '%s  %s\n' "$SENSOR_SHA" "$SENSOR_ASSET" | sha256sum -c - >/dev/null 2>&1; then
+  rm -f "$SENSOR_ASSET"
+  curl -fsSL --retry 3 -o "$SENSOR_ASSET" "$SENSORS_CONFIG_BASE_URL/$SENSOR_PKG"
+fi
+printf '%s  %s\n' "$SENSOR_SHA" "$SENSOR_ASSET" | sha256sum -c -
+install -m0644 "$SENSOR_ASSET" "$GAOKUN_PKGS_DIR/$SENSOR_PKG"
+
+record_sensor_config() {
+  local gaokun_root="$ROOTFS_DIR/usr/share/gaokun3"
+  [[ -f "$ROOTFS_DIR/usr/lib/systemd/system/hexagonrpcd.service.d/gaokun3.conf" &&
+     -f "$ROOTFS_DIR/usr/lib/udev/rules.d/99-gaokun3-sensors.rules" &&
+     -f "$gaokun_root/hexagonrpcd-root/sensors/registry/registry" ]] || {
+    echo "The installed sensor package is missing required board files." >&2
+    exit 1
+  }
+  printf '%s\n' "$SENSOR_SHA" > "$gaokun_root/sensors-config.build-sha256"
+}
+
 if [[ -d "$ROOTFS_DIR" ]] && grep -Fq " $ROOTFS_DIR" /proc/mounts; then
   echo "Refusing to wipe rootfs with active mounts: $ROOTFS_DIR" >&2
   exit 1
@@ -169,6 +197,7 @@ case "$DISTRO" in
     if [[ -f "$ROOTFS_DIR/usr/lib/systemd/system/systemd-resolved.service" ]]; then
       ln -s ../run/systemd/resolve/stub-resolv.conf "$ROOTFS_DIR/etc/resolv.conf"
     fi
+    record_sensor_config
     echo "Rootfs build complete: $ROOTFS_DIR"
     exit 0
     ;;
@@ -259,6 +288,7 @@ case "$DISTRO" in
     if [[ -f "$ROOTFS_DIR/usr/lib/systemd/system/systemd-resolved.service" ]]; then
       ln -s ../run/systemd/resolve/stub-resolv.conf "$ROOTFS_DIR/etc/resolv.conf"
     fi
+    record_sensor_config
     echo "Rootfs build complete: $ROOTFS_DIR"
     exit 0
     ;;
@@ -312,7 +342,7 @@ chroot "$ROOTFS_DIR" /usr/bin/env LC_ALL=C DEBIAN_FRONTEND=noninteractive \
     apt-get install -y --allow-downgrades /tmp/gaokun3-pkgs/*.deb
     for deb in /tmp/gaokun3-pkgs/*.deb; do
       pkg="$(dpkg-deb -f "$deb" Package)"
-      apt-mark hold "$pkg"
+      if [[ "$pkg" != "gaokun3-sensors-config" ]]; then apt-mark hold "$pkg"; fi
     done
   '
 rm -rf "$ROOTFS_DIR/tmp/gaokun3-pkgs"
@@ -341,4 +371,5 @@ fi
 cleanup
 trap - EXIT
 
+record_sensor_config
 echo "Rootfs build complete: $ROOTFS_DIR"
