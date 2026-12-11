@@ -11,6 +11,8 @@ Usage:
   sudo ./build.sh image ubuntu|debian|fedora|arch gnome|kde
 
 Optional environment variables:
+  PLATFORM_PACKAGES_DIR  Verified native package artifact directory (image stage)
+  GAOKUN3_LEGACY_BUILD   Set to 1 only for the previous staged-kernel fallback
   WORKDIR            Build output directory (default: ./out)
   JOBS               Parallel make jobs for kernel build (default: nproc)
   CONTAINER_RUNTIME  Container CLI for Fedora rootfs (auto: docker or podman)

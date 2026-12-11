@@ -18,6 +18,10 @@ sudo apt-get install -y \
   debootstrap debian-archive-keyring podman
 ```
 
+## Package-based image assembly (validation branch)
+
+Build platform packages independently in `gaokun3/packages:platform-packaging`. Download the matching DEB (Ubuntu/Debian), RPM (Fedora), or Arch artifact and its manifest. Set `PLATFORM_PACKAGES_DIR` to that extracted directory when running `sudo ./build.sh image ...`; the image script validates kernel/firmware commits and checksums and installs only runtime packages via the target package manager. No headers are installed. Initial UKI generation invokes the same installed kernel-install plugin used by package upgrades. `GAOKUN3_LEGACY_BUILD=1` explicitly enables the old staged-kernel/firmware path for rollback. No package release is required for this validation branch.
+
 ## Build Steps
 
 ```bash

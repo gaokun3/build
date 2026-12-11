@@ -23,7 +23,7 @@ if [[ "$(uname -s)" != "Linux" || "$(uname -m)" != "aarch64" ]]; then
   exit 1
 fi
 
-for cmd in parted losetup mkfs.vfat mkfs.ext4 blkid rsync sha256sum ukify zstd chroot mount umount; do
+for cmd in parted losetup mkfs.vfat mkfs.ext4 blkid rsync sha256sum zstd chroot mount umount python3; do
   command -v "$cmd" >/dev/null 2>&1 || { echo "Missing required tool: $cmd" >&2; exit 1; }
 done
 
@@ -37,9 +37,24 @@ ROOTFS_DIR="$WORKDIR/rootfs/${DISTRO}-${DESKTOP}"
 FW_DIR="$REPO_DIR/firmware"
 ARTIFACTS_DIR="$WORKDIR/artifacts"
 
-if [[ ! -f "$KREL_FILE" || ! -d "$KERN_STAGE" ]]; then
-  echo "Kernel build not found. Run './build.sh kernel' first." >&2
-  exit 1
+LEGACY_BUILD="${GAOKUN3_LEGACY_BUILD:-0}"
+case "$DISTRO" in
+  ubuntu|debian) PLATFORM_FORMAT=deb ;;
+  fedora) PLATFORM_FORMAT=rpm ;;
+  arch) PLATFORM_FORMAT=arch ;;
+esac
+PLATFORM_DIR="${PLATFORM_PACKAGES_DIR:-$WORKDIR/platform-packages/$PLATFORM_FORMAT}"
+if [[ "$LEGACY_BUILD" == 1 ]]; then
+  command -v ukify >/dev/null
+  if [[ ! -f "$KREL_FILE" || ! -d "$KERN_STAGE" ]]; then
+    echo "Legacy kernel build not found. Run './build.sh kernel' first." >&2
+    exit 1
+  fi
+  KREL="$(<"$KREL_FILE")"
+  FIRMWARE_SOURCE=local
+else
+  KREL="$(python3 "$REPO_DIR/scripts/platform-packages.py" check "$PLATFORM_DIR" "$DISTRO" "$KERNEL_COMMIT" "$PLATFORM_FIRMWARE_COMMIT")"
+  FIRMWARE_SOURCE="$PLATFORM_FIRMWARE_COMMIT"
 fi
 if [[ ! -d "$ROOTFS_DIR/etc" ]]; then
   echo "Rootfs not found. Run 'sudo ./build.sh rootfs $DISTRO $DESKTOP' first." >&2
@@ -53,18 +68,13 @@ if [[ ! -f "$SENSOR_LOCK" || "$(<"$SENSOR_LOCK")" != "${!SENSOR_SHA_VAR}" ]]; th
   exit 1
 fi
 
-KREL="$(<"$KREL_FILE")"
 mkdir -p "$ARTIFACTS_DIR"
 
-echo "==> Verifying local firmware and the sensor companion binary"
-(
-  cd "$FW_DIR"
-  sha256sum -c SHA256SUMS >/dev/null
-)
-(
-  cd "$REPO_DIR/board/sensors"
-  sha256sum -c SHA256SUMS >/dev/null
-)
+if [[ "$LEGACY_BUILD" == 1 ]]; then
+  echo "==> Verifying local firmware and the sensor companion binary"
+  (cd "$FW_DIR"; sha256sum -c SHA256SUMS >/dev/null)
+  (cd "$REPO_DIR/board/sensors"; sha256sum -c SHA256SUMS >/dev/null)
+fi
 
 case "$DISTRO" in
   ubuntu) DISTRO_VERSION="$UBUNTU_VERSION" ;;
@@ -132,6 +142,15 @@ rsync -aHAX --numeric-ids \
 chown root:root "$MNT"
 chmod 0755 "$MNT"
 
+mount --bind /dev "$MNT/dev"
+mount --make-private "$MNT/dev"
+mount --bind /dev/pts "$MNT/dev/pts"
+mount --make-private "$MNT/dev/pts"
+mount -t proc proc "$MNT/proc"
+mount -t sysfs sys "$MNT/sys"
+mount -t tmpfs tmpfs "$MNT/run"
+
+if [[ "$LEGACY_BUILD" == 1 ]]; then
 echo "==> Installing kernel ($KREL) and firmware"
 rm -rf "$MNT/usr/lib/modules/$KREL"
 rsync -rlptD --chown=root:root --chmod=Du=rwx,Dgo=rx,Fa+rX,Fgo-w \
@@ -188,6 +207,17 @@ install -Dm0644 "$REPO_DIR/board/sensors/hexagonrpcd-root/dsp/sdsp/RSCS.bin" \
 # Keep board services enabled across first-boot `preset-all` (Fedora resets them).
 install -Dm0644 "$REPO_DIR/board/systemd/50-gaokun3.preset" \
   "$MNT/usr/lib/systemd/system-preset/50-gaokun3.preset"
+
+else
+  echo "==> Installing native Gaokun3 runtime packages ($KREL; no headers)"
+  python3 "$REPO_DIR/scripts/platform-packages.py" install "$PLATFORM_DIR" "$DISTRO" "$KERNEL_COMMIT" "$PLATFORM_FIRMWARE_COMMIT" --root "$MNT"
+  # The shared UCM dispatcher is still an image-specific override, not
+  # claimed by the support package over the distribution's alsa-ucm-conf.
+  install -Dm0644 "$MNT/usr/share/gaokun3/ucm2/sc8280xp.conf" "$MNT/usr/share/alsa/ucm2/Qualcomm/sc8280xp/sc8280xp.conf"
+  test -s "$MNT/usr/lib/modules/$KREL/vmlinuz"
+  test -d "$MNT/usr/lib/modules/$KREL/kernel"
+  test -s "$MNT/usr/lib/modules/$KREL/dtb/$KERNEL_DTB"
+fi
 
 # Fedora SELinux: allow fprintd to use the gaokun3 fingerprint device and GPIO reset.
 if [[ "$DISTRO" == "fedora" ]]; then
@@ -261,15 +291,9 @@ fi
 printf '%s\n' "$CMDLINE" > "$MNT/etc/kernel/cmdline"
 
 echo "==> Generating initramfs with dracut ($KREL)"
-mount --bind /dev "$MNT/dev"
-mount --make-private "$MNT/dev"
-mount --bind /dev/pts "$MNT/dev/pts"
-mount --make-private "$MNT/dev/pts"
-mount -t proc proc "$MNT/proc"
-mount -t sysfs sys "$MNT/sys"
-mount -t tmpfs tmpfs "$MNT/run"
 
-chroot "$MNT" /usr/bin/env LC_ALL=C KREL="$KREL" DISTRO="$DISTRO" DESKTOP="$DESKTOP" /bin/bash -euo pipefail <<'CHROOT_EOF'
+
+chroot "$MNT" /usr/bin/env LC_ALL=C KREL="$KREL" DISTRO="$DISTRO" DESKTOP="$DESKTOP" LEGACY_BUILD="$LEGACY_BUILD" /bin/bash -euo pipefail <<'CHROOT_EOF'
 depmod -a "$KREL"
 
 if [[ "$DISTRO" == "fedora" ]]; then
@@ -322,8 +346,15 @@ for unit in systemd-pcrlock-firmware-code.service systemd-pcrlock-firmware-confi
 done
 systemctl set-default graphical.target
 
-dracut --force --no-hostonly --kver "$KREL" "/boot/initrd.img-$KREL"
-test -s "/boot/initrd.img-$KREL"
+if [[ "$LEGACY_BUILD" == 1 ]]; then
+  dracut --force --no-hostonly --kver "$KREL" "/boot/initrd.img-$KREL"
+  test -s "/boot/initrd.img-$KREL"
+else
+  # Same installed hook as subsequent package upgrades; never copy the
+  # build host's machine-id or cmdline into the image.
+  MACHINE_ID="$(systemd-id128 new)" /usr/sbin/gaokun3-uki sync
+  test -s "/boot/efi/EFI/Linux/$DISTRO-$KREL.efi"
+fi
 
 # Leave machine-id and random seed generation to first boot on each device.
 rm -f /var/lib/systemd/random-seed /var/lib/systemd/credential.secret /var/lib/dbus/machine-id
@@ -360,6 +391,7 @@ install -d \
 install -m 0644 "$SD_BOOT_EFI" "$MNT/boot/efi/EFI/systemd/systemd-bootaa64.efi"
 install -m 0644 "$SD_BOOT_EFI" "$MNT/boot/efi/EFI/BOOT/BOOTAA64.EFI"
 
+if [[ "$LEGACY_BUILD" == 1 ]]; then
 ukify build \
   --linux="$MNT/boot/vmlinuz-$KREL" \
   --initrd="$MNT/boot/initrd.img-$KREL" \
@@ -369,6 +401,8 @@ ukify build \
   --uname="$KREL" \
   --stub="$SD_STUB_EFI" \
   --output="$UKI_PATH"
+
+fi
 
 test -s "$UKI_PATH"
 
@@ -419,7 +453,8 @@ kernel_dtb=${KERNEL_DTB}
 packages_release=${PACKAGES_RELEASE}
 sensors_config_release=${SENSORS_CONFIG_RELEASE}
 sensors_config_sha256=${!SENSOR_SHA_VAR}
-firmware_source=local
+firmware_source=${FIRMWARE_SOURCE}
+platform_package_mode=$((1 - LEGACY_BUILD))
 bootloader=systemd-boot
 boot_format=uki
 uki_entry=EFI/Linux/${UKI_FILENAME}
