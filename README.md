@@ -52,6 +52,10 @@ Stages:
 
 Images keep upstream repositories, themes, and desktop defaults. No default user password or passwordless `sudo` is configured; GNOME uses GNOME Initial Setup, Fedora KDE uses Plasma Setup, and Ubuntu/Debian/Arch KDE run a `tty1` first-boot user prompt before the display manager, while `/etc/machine-id` is generated on first boot.
 
+## Desktop kernel migration
+
+See [DESKTOP-MIGRATION.md](DESKTOP-MIGRATION.md) for the pinned baseline, downstream compatibility changes, rollback instructions and hardware regression checks. The existing package release remains pinned until the new packages are built and verified.
+
 ## Outputs
 
 Artifacts are written to `out/artifacts/` (or `$WORKDIR/artifacts/`):
