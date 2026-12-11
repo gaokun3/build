@@ -21,6 +21,16 @@ on:
         options:
           - gnome
           - kde
+      platform_run_id:
+        description: Successful gaokun3/packages platform validation Actions run ID
+        required: false
+        default: ""
+        type: string
+      legacy_kernel:
+        description: Explicit rollback to the legacy staged kernel and firmware pipeline
+        required: false
+        default: false
+        type: boolean
       publish_release:
         description: Publish image artifacts to a GitHub Release
         required: false
@@ -53,12 +63,13 @@ jobs:
           sudo apt-get install -y \
             bc bison flex gcc make libssl-dev libelf-dev dwarves ccache \
             curl git rsync parted dosfstools e2fsprogs zstd systemd-ukify \
-            debootstrap debian-archive-keyring
+            debootstrap debian-archive-keyring python3
           if [ "${{ inputs.distro }}" = "fedora" ] && ! command -v docker >/dev/null 2>&1 && ! command -v podman >/dev/null 2>&1; then
             sudo apt-get install -y podman
           fi
 
       - name: Restore staged kernel cache
+        if: inputs.legacy_kernel
         id: kernel-cache
         uses: actions/cache/restore@v6
         with:
@@ -69,7 +80,7 @@ jobs:
           key: kernel-arm64-${{ env.KERNEL_COMMIT }}-${{ hashFiles('scripts/01-kernel.sh') }}
 
       - name: Restore ccache
-        if: steps.kernel-cache.outputs.cache-hit != 'true'
+        if: inputs.legacy_kernel && steps.kernel-cache.outputs.cache-hit != 'true'
         uses: actions/cache@v6
         with:
           path: ~/.cache/ccache
@@ -79,13 +90,13 @@ jobs:
             ccache-arm64-
 
       - name: Build kernel
-        if: steps.kernel-cache.outputs.cache-hit != 'true'
+        if: inputs.legacy_kernel && steps.kernel-cache.outputs.cache-hit != 'true'
         run: |
           ./build.sh kernel
           rm -rf out/src out/kernel/build
 
       - name: Save staged kernel cache
-        if: steps.kernel-cache.outputs.cache-hit != 'true'
+        if: inputs.legacy_kernel && steps.kernel-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: |
@@ -94,11 +105,39 @@ jobs:
             out/kernel/commit
           key: ${{ steps.kernel-cache.outputs.cache-primary-key }}
 
+      - name: Download validated native platform packages
+        if: "!inputs.legacy_kernel"
+        env:
+          GH_TOKEN: ${{ secrets.PLATFORM_ARTIFACT_TOKEN || github.token }}
+          RUN_ID: ${{ inputs.platform_run_id }}
+          DISTRO: ${{ inputs.distro }}
+        run: |
+          set -euo pipefail
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]] || { echo "A platform validation run ID is required"; exit 1; }
+          case "$DISTRO" in
+            ubuntu|debian) fmt=deb ;;
+            fedora) fmt=rpm ;;
+            arch) fmt=arch ;;
+          esac
+          mkdir -p "out/platform-packages/$fmt"
+          gh run view "$RUN_ID" -R gaokun3/packages --json conclusion,headBranch
+          test "$(gh run view "$RUN_ID" -R gaokun3/packages --json conclusion --jq .conclusion)" = success
+          gh run download "$RUN_ID" -R gaokun3/packages --name "platform-$fmt" --dir "out/platform-packages/$fmt"
+          . ./build.env
+          python3 scripts/platform-packages.py check "out/platform-packages/$fmt" "$DISTRO" "$KERNEL_COMMIT" "$PLATFORM_FIRMWARE_COMMIT"
+
       - name: Build rootfs
         run: sudo ./build.sh rootfs "${{ inputs.distro }}" "${{ inputs.desktop }}"
 
       - name: Assemble disk image
-        run: sudo ./build.sh image "${{ inputs.distro }}" "${{ inputs.desktop }}"
+        env:
+          LEGACY: ${{ inputs.legacy_kernel }}
+        run: |
+          if [[ "$LEGACY" == true ]]; then
+            sudo env GAOKUN3_LEGACY_BUILD=1 ./build.sh image "${{ inputs.distro }}" "${{ inputs.desktop }}"
+          else
+            sudo ./build.sh image "${{ inputs.distro }}" "${{ inputs.desktop }}"
+          fi
 
       - name: Upload image artifacts
         uses: actions/upload-artifact@v7

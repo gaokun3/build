@@ -25,14 +25,16 @@ Build platform packages independently in `gaokun3/packages:platform-packaging`. 
 ## Build Steps
 
 ```bash
-./build.sh kernel
+# Download and extract a trusted platform package artifact first.
 sudo ./build.sh rootfs ubuntu gnome   # distro: ubuntu|debian|fedora|arch, desktop: gnome|kde
-sudo ./build.sh image ubuntu gnome
+sudo env PLATFORM_PACKAGES_DIR=/absolute/path/to/deb ./build.sh image ubuntu gnome
 ```
+
+For the explicit legacy rollback only: run `./build.sh kernel` and then `sudo env GAOKUN3_LEGACY_BUILD=1 ./build.sh image ...`. The manual Build Image workflow accepts a successful platform-package validation run ID; if cross-repository artifact access needs authorization, configure the optional `PLATFORM_ARTIFACT_TOKEN` secret with read-only Actions access to gaokun3/packages. Do not use a broad write token.
 
 Stages:
 
-- `kernel` (`scripts/01-kernel.sh`): Fetches the pinned commit from `gaokun3/linux` (`dev` branch), builds `Image`, modules, and DTB with `gaokun3_defconfig`, and records the actual `kernelrelease`.
+- `kernel` (`scripts/01-kernel.sh`): Legacy fallback only. Normal package mode consumes the independently built native kernel, modules and DTB and does not compile the kernel.
 - `rootfs` (`scripts/02-rootfs.sh`): Builds the target rootfs from `packages/<distro>/<desktop>.txt` and installs the pinned sensor/fingerprint/camera/VA-API packages from `gaokun3/packages`:
   - `ubuntu`: Official Ubuntu Base 26.04.1 ARM64 tarball + chroot `apt-get` (default recommends).
   - `debian`: `debootstrap --variant=minbase` for Debian 14 (`forky`) + chroot `apt-get` (default recommends).
@@ -75,3 +77,7 @@ Artifacts are written to `out/artifacts/` (or `$WORKDIR/artifacts/`):
 - `<distro>-<version>-<desktop>-gaokun3-<kernelrelease>.manifest.txt` (build metadata)
 
 A successful build only verifies image assembly; hardware functionality must be verified on device.
+
+## Updating an installed image (after validation)
+
+Install the matching runtime package set with apt, dnf or pacman. Do not install headers unless needed. On first migration from a legacy image install firmware, gaokun3-support, kernel image/modules and tracking package together; review any existing board conffile differences, retain local cmdline and entry-token, and ensure /boot/efi is mounted. Later kernel-only updates can omit firmware/support when their dependencies are already satisfied. The native transaction invokes gaokun3-uki, retains previous versioned modules/UKIs, and replaces the new UKI only after successful generation. Select the new entry in systemd-boot (the existing @saved policy is intentionally not overridden); retain a known-good old entry. A separate firmware upgrade triggers a refresh of installed packaged kernels. Unmanaged legacy kernels are not removed. Do not remove a running kernel. Signed repository/release publishing is not enabled by this validation migration.
