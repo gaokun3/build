@@ -116,6 +116,10 @@ case "$DISTRO" in
 
     echo "==> Extracting base rootfs into $ROOTFS_DIR"
     tar --numeric-owner -xzf "$BASE_TAR" -C "$ROOTFS_DIR"
+
+    # Ubuntu Base strips .mo files from newly installed packages by default.
+    sed -i '\|^path-exclude=/usr/share/locale/\*/LC_MESSAGES/\*\.mo$|d' \
+      "$ROOTFS_DIR/etc/dpkg/dpkg.cfg.d/excludes"
     ;;
   debian)
     DEBIAN_KEYRING="/usr/share/keyrings/debian-archive-keyring.gpg"
