@@ -54,7 +54,7 @@ mesa-vulkan-drivers
 # Locales & Chinese input method (Fcitx5)
 glibc-langpack-en
 glibc-langpack-zh
-langpacks-core-zh_CN
+langpacks-zh_CN
 fcitx5
 fcitx5-chinese-addons
 fcitx5-gtk
