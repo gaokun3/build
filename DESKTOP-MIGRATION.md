@@ -4,7 +4,7 @@
 
 - Upstream desktop: `gaokun3-dev/linux`, `dc3f5e86318a138f5dac0ec10de7f3bfe20f8fa4`.
 - Linear integration: `gaokun3/linux:desktop-integration`, `4b316f81eb1a3ceb8cc66327746c4ce956fd4311`.
-- Integrated dev: `6f3f3f2d39783ac4496eba25038b3c31cc356c86` (identical integration tree; old dev history retained).
+- Integrated dev: `4b316f81eb1a3ceb8cc66327746c4ce956fd4311` (linear desktop-based history; same source tree as the previous integration merge). The original dev history is retained on the backup branch below.
 - Previous dev: `7ab9f2ba2a6f3d958a67f8adb9cdf268e0c3e003`, also on `backup/dev-before-desktop-sync-20261212`.
 - Adapted libfprint source: `50372c2d3374d0d39d5721b9e0654bf243aa537f`.
 - Updated userspace package recipes: `gaokun3/packages` commit `03acb5b0de305bddd64c45774f9633bf56fdba41`.
