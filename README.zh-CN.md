@@ -47,6 +47,8 @@ sudo ./build.sh image ubuntu gnome
 
 ## GitHub Actions 与验收
 
+[QEMU 镜像验证](https://github.com/gaokun3/build/actions/workflows/qemu.yml) 接收 main 上成功构建八个镜像的运行 ID。先验证原始镜像的 UEFI 菜单，再用通用 ARM64 内核启动一次性副本，检查根分区和 EFI 分区挂载、systemd、网络及签名源。查看保存的日志确认服务异常。设备内核能否启动及硬件功能需在真机验证。
+
 [Build Gaokun3 Image](https://github.com/gaokun3/build/actions/workflows/build-image.yml) 默认选择 Ubuntu GNOME，关闭 `publish_release`。发行版或桌面可以单独选 `all`，两项都选 `all` 生成八个镜像。main 匹配路径的推送自动构建八个镜像，单独改文档不会触发。
 
 每个任务校验 SHA256 并测试压缩流。每份制品包括 `*.img.zst`、`*.sha256`、`*.manifest.txt` 和 `*.packages.txt`。清单记录构建提交、内核、软件源和包列表哈希。发行版与项目软件源均会更新，实际安装版本以包列表为准。下载后用 `zstd -dk` 解压并保留压缩文件，再用 `sha256sum -c` 检查校验文件。本地产物位于 `out/artifacts/`。

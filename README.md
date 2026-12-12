@@ -43,6 +43,8 @@ Each distribution has its own list under [packages](packages). To add an applica
 
 ## GitHub Actions and verification
 
+[QEMU image validation](https://github.com/gaokun3/build/actions/workflows/qemu.yml) accepts the run ID of a successful eight-image build on main. It verifies the original UEFI menu, then boots a disposable copy with a generic ARM64 kernel to check the root and EFI mounts, systemd, networking and the signed package source. Inspect the captured logs for service failures. Board kernel startup and device features require hardware testing.
+
 [Build Gaokun3 Image](https://github.com/gaokun3/build/actions/workflows/build-image.yml) defaults to Ubuntu GNOME with `publish_release` off. Choose `all` for either dimension to expand it, or both for eight images. Matching input changes on main build all eight. Documentation alone does not trigger builds.
 
 Each job verifies SHA256 and tests the compressed stream. Each artifact includes `*.img.zst`, `*.sha256`, `*.manifest.txt` and `*.packages.txt`. The manifest records the builder commit, kernel, source and inventory hash. The inventory records installed versions because both upstream and project repositories change over time. Run `sha256sum -c` against the checksum file after decompressing with `zstd -dk` and retaining the compressed image. Local outputs are in `out/artifacts/`.
