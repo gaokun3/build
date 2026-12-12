@@ -202,24 +202,24 @@ case "$DISTRO" in
     exit 0
     ;;
   arch)
-    ARCH_TAR="$WORKDIR/cache/ArchLinuxARM-aarch64-latest.tar.gz"
+    ARCH_TAR="$WORKDIR/cache/$(basename -- "$ARCH_BOOTSTRAP_URL")"
     ARCH_BOOT="$WORKDIR/cache/arch-bootstrap"
     PACMAN_CACHE="$WORKDIR/cache/pacman-arch"
     mkdir -p "$PACMAN_CACHE"
 
-    if [[ ! -s "$ARCH_TAR" ]]; then
-      echo "==> Fetching Arch Linux ARM bootstrap rootfs"
-      curl -fL --retry 3 -o "$ARCH_TAR" "$ARCH_BOOTSTRAP_URL"
+    # Verify the official signature before executing anything from the archive.
+    "$REPO_DIR/scripts/verify-arch-bootstrap.sh" "$ARCH_BOOTSTRAP_URL" "$ARCH_TAR"
+    if [[ -d "$ARCH_BOOT" ]] && grep -Fq " $ARCH_BOOT" /proc/mounts; then
+      echo "Refusing to replace bootstrap with active mounts: $ARCH_BOOT" >&2
+      exit 1
     fi
-    if [[ ! -x "$ARCH_BOOT/usr/bin/pacman" ]]; then
-      echo "==> Extracting Arch Linux ARM bootstrapper into $ARCH_BOOT"
-      rm -rf "$ARCH_BOOT"
-      mkdir -p "$ARCH_BOOT"
-      if command -v bsdtar >/dev/null 2>&1; then
-        bsdtar -xpf "$ARCH_TAR" -C "$ARCH_BOOT"
-      else
-        tar --numeric-owner -xzf "$ARCH_TAR" -C "$ARCH_BOOT"
-      fi
+    echo "==> Extracting verified Arch Linux ARM bootstrapper into $ARCH_BOOT"
+    rm -rf "$ARCH_BOOT"
+    mkdir -p "$ARCH_BOOT"
+    if command -v bsdtar >/dev/null 2>&1; then
+      bsdtar -xpf "$ARCH_TAR" -C "$ARCH_BOOT"
+    else
+      tar --numeric-owner -xzf "$ARCH_TAR" -C "$ARCH_BOOT"
     fi
 
     cleanup_arch() {

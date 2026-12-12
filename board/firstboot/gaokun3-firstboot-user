@@ -1,44 +1,44 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Exit immediately if a regular user account already exists.
-if awk -F: '$3 >= 1000 && $3 < 60000 { found=1 } END { exit !found }' /etc/passwd; then
-  exit 0
+# Resume an interrupted setup before treating an existing account as complete.
+state=/var/lib/gaokun3/firstboot-user.pending
+if [[ -s "$state" ]]; then
+  read -r username < "$state"
+  [[ "$username" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]]
+else
+  if awk -F: '$3 >= 1000 && $3 < 60000 { found=1 } END { exit !found }' /etc/passwd; then
+    exit 0
+  fi
+  if command -v plymouth >/dev/null 2>&1; then
+    plymouth quit --wait 2>/dev/null || true
+  fi
+  clear || true
+  echo "Gaokun3 First-Boot User Setup"
+  while true; do
+    read -r -p "Enter new username (lowercase letters, digits, '-' or '_'): " username
+    if [[ ! "$username" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || id -u "$username" >/dev/null 2>&1; then
+      echo "Invalid or already existing username. Try again."
+      continue
+    fi
+    break
+  done
+  install -d -m 0700 "$(dirname -- "$state")"
+  (umask 077; printf '%s\n' "$username" > "$state.tmp")
+  mv "$state.tmp" "$state"
+  sync -f "$state"
 fi
 
-if command -v plymouth >/dev/null 2>&1; then
-  plymouth quit --wait 2>/dev/null || true
-fi
-
-clear || true
-echo "========================================="
-echo " Gaokun3 First-Boot User Setup"
-echo "========================================="
-echo
-
-while true; do
-  read -r -p "Enter new username (lowercase letters, digits, '-' or '_'): " username
-  if [[ ! "$username" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]]; then
-    echo "Invalid username. Try again."
-    continue
-  fi
-  if id -u "$username" >/dev/null 2>&1; then
-    echo "User '$username' already exists. Try another name."
-    continue
-  fi
-  admin_group="wheel"
-  if getent group sudo >/dev/null 2>&1; then
-    admin_group="sudo"
-  fi
+if ! id -u "$username" >/dev/null 2>&1; then
+  admin_group=wheel
+  if getent group sudo >/dev/null 2>&1; then admin_group=sudo; fi
   useradd -m -s /bin/bash -G "$admin_group" "$username"
-  break
-done
-
-echo
+fi
+uid="$(id -u "$username")"
+[[ "$uid" -ge 1000 && "$uid" -lt 60000 ]]
 echo "Set password for '$username':"
 until passwd "$username"; do
   echo "Password not set. Please try again."
 done
-
-echo
+rm -f "$state"
 echo "User '$username' created. Starting desktop login..."

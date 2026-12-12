@@ -267,6 +267,12 @@ for unit in systemd-pcrlock-firmware-code.service systemd-pcrlock-firmware-confi
 done
 systemctl set-default graphical.target
 
+# Discard image-build SSH identities; distro keygen services generate per-device keys.
+rm -f /etc/ssh/ssh_host_*_key /etc/ssh/ssh_host_*_key.pub /etc/ssh/ssh_host_*_key-cert.pub
+if compgen -G '/etc/ssh/ssh_host_*_key' >/dev/null; then
+  echo "Refusing to ship SSH host private keys" >&2; exit 1
+fi
+
 # Use the same installed UKI hook as normal package upgrades.
 MACHINE_ID="$(systemd-id128 new)" /usr/bin/gaokun3-uki sync
 test -s "/boot/efi/EFI/Linux/$DISTRO-$KREL.efi"

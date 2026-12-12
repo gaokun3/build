@@ -3,7 +3,7 @@ name: Build Gaokun3 Image
 on:
   push:
     branches: [main]
-    paths: [build.env, .github/workflows/build-image.yml]
+    paths: [build.env, build.sh, 'scripts/**', 'board/**', 'packages/**', .github/workflows/build-image.yml]
   workflow_dispatch:
     inputs:
       distro:
@@ -62,7 +62,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y \
             curl git rsync parted dosfstools e2fsprogs zstd \
-            debootstrap debian-archive-keyring python3
+            debootstrap debian-archive-keyring python3 gnupg gpgv
           if [ "$DISTRO" = "fedora" ] && ! command -v docker >/dev/null 2>&1 && ! command -v podman >/dev/null 2>&1; then
             sudo apt-get install -y podman
           fi

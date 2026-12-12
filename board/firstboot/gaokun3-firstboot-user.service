@@ -6,6 +6,9 @@ ConditionPathExists=/usr/local/sbin/gaokun3-firstboot-user
 
 [Service]
 Type=oneshot
+TimeoutStartSec=infinity
+Restart=on-failure
+RestartSec=2s
 ExecStart=/usr/local/sbin/gaokun3-firstboot-user
 StandardInput=tty
 StandardOutput=tty
