@@ -3,15 +3,16 @@ name: Build Gaokun3 Image
 on:
   push:
     branches: [main]
-    paths: [build.env]
+    paths: [build.env, .github/workflows/build-image.yml]
   workflow_dispatch:
     inputs:
       distro:
-        description: Target distribution
+        description: Target distribution (all builds four images)
         required: true
         default: ubuntu
         type: choice
         options:
+          - all
           - ubuntu
           - debian
           - fedora
@@ -45,8 +46,12 @@ defaults:
 jobs:
   build:
     runs-on: ubuntu-26.04-arm
+    strategy:
+      fail-fast: false
+      matrix:
+        distro: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.distro != 'all' && format('["{0}"]', inputs.distro) || '["ubuntu","debian","fedora","arch"]') }}
     env:
-      DISTRO: ${{ inputs.distro || 'ubuntu' }}
+      DISTRO: ${{ matrix.distro }}
       DESKTOP: ${{ inputs.desktop || 'gnome' }}
     steps:
       - name: Checkout
@@ -71,10 +76,19 @@ jobs:
       - name: Assemble disk image
         run: sudo ./build.sh image "$DISTRO" "$DESKTOP"
 
+      - name: Verify image and print manifest
+        run: |
+          cd out/artifacts
+          sha256sum -c ./*.sha256
+          zstd -t ./*.img.zst
+          cat ./*.manifest.txt ./*.sha256
+
       - name: Upload image artifacts
         uses: actions/upload-artifact@v7
         with:
           name: ${{ env.DISTRO }}-${{ env.DESKTOP }}-gaokun3
+          compression-level: 0
+          if-no-files-found: error
           path: |
             out/artifacts/*.img.zst
             out/artifacts/*.sha256
