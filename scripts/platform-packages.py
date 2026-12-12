@@ -62,6 +62,70 @@ def validate(directory, distro, commit, firmware, kernel_release, firmware_versi
     return kver, list(selected.values())
 
 
+def download(url, path, expected_hash, expected_size=None):
+    if not re.fullmatch(r"[0-9a-f]{64}", expected_hash):
+        raise ValueError("Invalid pinned SHA256")
+    def matches(file):
+        if file.is_symlink() or not file.is_file():
+            return False
+        if expected_size is not None and file.stat().st_size != expected_size:
+            return False
+        with file.open("rb") as f:
+            return hashlib.file_digest(f, "sha256").hexdigest() == expected_hash
+    if matches(path):
+        return
+    with tempfile.TemporaryDirectory(prefix=".download-", dir=path.parent) as tmp:
+        candidate = Path(tmp) / path.name
+        subprocess.run(["curl", "-fsSL", "--retry", "3", "--output", str(candidate), url], check=True)
+        if not matches(candidate):
+            raise ValueError("Release asset checksum mismatch: " + url)
+        os.replace(candidate, path)
+
+
+def fetch_releases(directory, distro, pins, releases):
+    commit, firmware, kver, fwver, supportver = pins
+    fmt = {"ubuntu": "deb", "debian": "deb", "fedora": "rpm", "arch": "arch"}[distro]
+    expected = {
+        "kernel": ("kernel-v" + kver.replace("-gaokun3-", "-"), {"kernel_commit": commit, "kernel_release": kver}),
+        "firmware": ("firmware-v" + fwver, {"firmware_commit": firmware, "firmware_version": fwver}),
+        "support": ("support-v" + supportver, {"support_version": supportver}),
+    }
+    if len(releases) != 3 or {x[0] for x in releases} != set(expected):
+        raise ValueError("Three independent release pins are required")
+    directory.mkdir(parents=True, exist_ok=True)
+    combined = {"format": fmt, "kernel_release": kver, "kernel_commit": commit,
+                "firmware_commit": firmware, "firmware_version": fwver, "packages": []}
+    seen = set()
+    for component, tag, sha256 in releases:
+        expected_tag, metadata = expected[component]
+        if tag != expected_tag or not re.fullmatch(r"[A-Za-z0-9._-]+", tag):
+            raise ValueError("Release tag does not match version pins")
+        url = "https://github.com/gaokun3/packages/releases/download/" + tag
+        path = directory / (component + "-manifest.json")
+        download(url + "/manifest.json", path, sha256)
+        manifest = json.loads(path.read_text())
+        if manifest["component"] != component or manifest["tag"] != tag or any(manifest.get(k) != v for k, v in metadata.items()):
+            raise ValueError("Release manifest does not match source pins: " + tag)
+        for package in manifest["formats"][fmt]:
+            role = package["role"]
+            if component == "kernel":
+                allowed = {"kernel", "modules", "tracking", "headers", "headers-tracking"}
+            else:
+                allowed = {component}
+            if role not in allowed or role in seen or package["install"] is not (role not in {"headers", "headers-tracking"}):
+                raise ValueError("Invalid release package role: " + role)
+            seen.add(role)
+            if not package["install"]:
+                continue
+            name, asset = package["file"], package["asset"]
+            if not re.fullmatch(r"[A-Za-z0-9_.+~-]+", name) or not re.fullmatch(r"[A-Za-z0-9_.-]+", asset) or name in {".", ".."} or asset in {".", ".."}:
+                raise ValueError("Invalid native package or asset name")
+            download(url + "/" + asset, directory / name, package["sha256"], package["size"])
+            combined["packages"].append(package)
+    (directory / "manifest.json").write_text(json.dumps(combined, indent=2) + "\n")
+    validate(directory, distro, *pins)
+
+
 def install(root, distro, packages):
     if not (root / "etc/os-release").exists() or root == Path("/"):
         raise ValueError("A separate target rootfs is required")
@@ -98,7 +162,7 @@ def install(root, distro, packages):
             subprocess.run(cmd + ["dnf5", "-y", "--setopt=install_weak_deps=False", "install"] + args, check=True)
             subprocess.run(cmd + ["dnf5", "clean", "all"], check=True)
         else:
-            # Local CI artifacts are unsigned; validate their manifest before
+            # Local packages are unsigned; validate their pinned manifest before
             # allowing only this local transaction. Keep repository policy intact.
             conf = tmp / "pacman-local.conf"
             original = (root / "etc/pacman.conf").read_text()
@@ -121,7 +185,7 @@ def install(root, distro, packages):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("action", choices=["check", "install"])
+    p.add_argument("action", choices=["fetch", "check", "install"])
     p.add_argument("directory", type=Path)
     p.add_argument("distro", choices=["ubuntu", "debian", "fedora", "arch"])
     p.add_argument("kernel_commit")
@@ -130,8 +194,13 @@ def main():
     p.add_argument("firmware_version")
     p.add_argument("support_version")
     p.add_argument("--root", type=Path)
+    p.add_argument("--release", action="append", nargs=3, metavar=("COMPONENT", "TAG", "SHA256"), default=[])
     a = p.parse_args()
-    kver, pkgs = validate(a.directory.resolve(), a.distro, a.kernel_commit, a.firmware_commit, a.kernel_release, a.firmware_version, a.support_version)
+    pins = (a.kernel_commit, a.firmware_commit, a.kernel_release, a.firmware_version, a.support_version)
+    if a.action == "fetch":
+        fetch_releases(a.directory.resolve(), a.distro, pins, a.release)
+        return
+    kver, pkgs = validate(a.directory.resolve(), a.distro, *pins)
     if a.action == "install":
         if a.root is None:
             p.error("--root required for install")

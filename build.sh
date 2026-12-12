@@ -6,7 +6,7 @@ REPO_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 usage() {
   cat <<'EOF'
 Usage:
-  ./build.sh platform ubuntu|debian|fedora|arch RUN_ID
+  ./build.sh platform ubuntu|debian|fedora|arch
   sudo ./build.sh rootfs ubuntu|debian|fedora|arch gnome|kde
   sudo ./build.sh image ubuntu|debian|fedora|arch gnome|kde
 
@@ -19,8 +19,8 @@ EOF
 
 case "${1:-help}" in
   platform)
-    [[ $# -eq 3 ]] || { usage >&2; exit 2; }
-    exec bash "$REPO_DIR/scripts/01-platform.sh" "$2" "$3"
+    [[ $# -eq 2 ]] || { usage >&2; exit 2; }
+    exec bash "$REPO_DIR/scripts/01-platform.sh" "$2"
     ;;
   rootfs)
     [[ $# -eq 3 ]] || { usage >&2; exit 2; }

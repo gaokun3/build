@@ -40,6 +40,9 @@ case "$DISTRO" in
   arch) PLATFORM_FORMAT=arch ;;
 esac
 PLATFORM_DIR="${PLATFORM_PACKAGES_DIR:-$WORKDIR/platform-packages/$PLATFORM_FORMAT}"
+if [[ -z "${PLATFORM_PACKAGES_DIR:-}" ]]; then
+  WORKDIR="$WORKDIR" bash "$REPO_DIR/scripts/01-platform.sh" "$DISTRO"
+fi
 KREL="$(python3 "$REPO_DIR/scripts/platform-packages.py" check "$PLATFORM_DIR" "$DISTRO" "$KERNEL_COMMIT" "$PLATFORM_FIRMWARE_COMMIT" "$PLATFORM_KERNEL_RELEASE" "$PLATFORM_FIRMWARE_VERSION" "$PLATFORM_SUPPORT_VERSION")"
 if [[ ! -d "$ROOTFS_DIR/etc" ]]; then
   echo "Rootfs not found. Run 'sudo ./build.sh rootfs $DISTRO $DESKTOP' first." >&2

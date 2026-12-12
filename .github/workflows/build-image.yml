@@ -1,6 +1,9 @@
 name: Build Gaokun3 Image
 
 on:
+  push:
+    branches: [main]
+    paths: [build.env]
   workflow_dispatch:
     inputs:
       distro:
@@ -21,10 +24,6 @@ on:
         options:
           - gnome
           - kde
-      platform_run_id:
-        description: Successful gaokun3/packages platform validation Actions run ID
-        required: true
-        type: string
       publish_release:
         description: Publish image artifacts to a GitHub Release
         required: false
@@ -38,7 +37,6 @@ on:
 
 permissions:
   contents: write
-  actions: read
 
 defaults:
   run:
@@ -47,6 +45,9 @@ defaults:
 jobs:
   build:
     runs-on: ubuntu-26.04-arm
+    env:
+      DISTRO: ${{ inputs.distro || 'ubuntu' }}
+      DESKTOP: ${{ inputs.desktop || 'gnome' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -57,34 +58,30 @@ jobs:
           sudo apt-get install -y \
             curl git rsync parted dosfstools e2fsprogs zstd \
             debootstrap debian-archive-keyring python3
-          if [ "${{ inputs.distro }}" = "fedora" ] && ! command -v docker >/dev/null 2>&1 && ! command -v podman >/dev/null 2>&1; then
+          if [ "$DISTRO" = "fedora" ] && ! command -v docker >/dev/null 2>&1 && ! command -v podman >/dev/null 2>&1; then
             sudo apt-get install -y podman
           fi
 
-      - name: Fetch platform packages
-        env:
-          GH_TOKEN: ${{ secrets.PLATFORM_ARTIFACT_TOKEN || github.token }}
-          RUN_ID: ${{ inputs.platform_run_id }}
-          DISTRO: ${{ inputs.distro }}
-        run: ./build.sh platform "$DISTRO" "$RUN_ID"
+      - name: Fetch pinned platform releases
+        run: ./build.sh platform "$DISTRO"
 
       - name: Build rootfs
-        run: sudo ./build.sh rootfs "${{ inputs.distro }}" "${{ inputs.desktop }}"
+        run: sudo ./build.sh rootfs "$DISTRO" "$DESKTOP"
 
       - name: Assemble disk image
-        run: sudo ./build.sh image "${{ inputs.distro }}" "${{ inputs.desktop }}"
+        run: sudo ./build.sh image "$DISTRO" "$DESKTOP"
 
       - name: Upload image artifacts
         uses: actions/upload-artifact@v7
         with:
-          name: ${{ inputs.distro }}-${{ inputs.desktop }}-gaokun3
+          name: ${{ env.DISTRO }}-${{ env.DESKTOP }}-gaokun3
           path: |
             out/artifacts/*.img.zst
             out/artifacts/*.sha256
             out/artifacts/*.manifest.txt
 
       - name: Publish GitHub Release
-        if: inputs.publish_release
+        if: github.event_name == 'workflow_dispatch' && inputs.publish_release
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
