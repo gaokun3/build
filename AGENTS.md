@@ -30,5 +30,5 @@
 ## Maintenance
 
 - Use the pinned `gaokun3/linux` desktop-based kernel through its native packages; do not duplicate kernel source, patches, DTS, or defconfigs here.
-- Keep workflows limited to input selection, standard tool setup, the local CLI, and artifacts. Do not hard-code previous CI runs or temporary validation fixtures.
+- Keep manual image defaults at ubuntu and gnome. Expand all in the workflow matrix only. Keep workflows limited to input selection, standard tool setup, the local CLI, and artifacts. Do not hard-code previous CI runs or temporary validation fixtures.
 - Keep `README.md` and `AGENTS.md` focused on current usage and rules; do not record changelogs, task history, or development logs in them.
