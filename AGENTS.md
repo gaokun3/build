@@ -3,6 +3,7 @@
 ## Scope and Principles
 
 - Keep the repository simple, direct, and easy for humans to read and debug.
+- Before adding scripts, services, hooks, dependencies or CI jobs, check that they address a demonstrated problem. Prefer the smallest maintainable change; defer speculative automation. Arch Linux ARM is rolling, so use the current HTTPS bootstrap and normal distribution package verification.
 - Prefer distro packages, standard tools, and distro defaults over custom overrides.
 - Do not introduce extra image-building frameworks (such as `mkosi`) or macOS workarounds.
 - Do not create empty directories, unused abstractions, or speculative scaffolding for future distros/packaging formats.
