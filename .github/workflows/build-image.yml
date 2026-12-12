@@ -18,11 +18,12 @@ on:
           - fedora
           - arch
       desktop:
-        description: Target desktop environment
+        description: Target desktop environment (all builds both)
         required: true
         default: gnome
         type: choice
         options:
+          - all
           - gnome
           - kde
       publish_release:
@@ -50,9 +51,10 @@ jobs:
       fail-fast: false
       matrix:
         distro: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.distro != 'all' && format('["{0}"]', inputs.distro) || '["ubuntu","debian","fedora","arch"]') }}
+        desktop: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.desktop != 'all' && format('["{0}"]', inputs.desktop) || '["gnome","kde"]') }}
     env:
       DISTRO: ${{ matrix.distro }}
-      DESKTOP: ${{ inputs.desktop || 'gnome' }}
+      DESKTOP: ${{ matrix.desktop }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7

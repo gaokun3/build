@@ -27,7 +27,7 @@ Choose ubuntu, debian, fedora or arch and gnome or kde. The image stage automati
 - rootfs: install distro packages and the pinned Gaokun3 userspace and sensor configuration packages.
 - image: create a new GPT image, install the native platform runtime packages (no headers), set device-specific cmdline/fstab, apply image-only board settings and call the installed UKI hook. No host disk or EFI NVRAM changes.
 
-GitHub Actions uses the same CLI. Select a distro (or all four) and desktop. Changes to build inputs or scripts on main trigger GNOME artifact builds for all four distributions. Each image is checksum-verified and its compressed stream is tested before upload; the manifest and checksums are printed in the job log. Image release publication remains explicit and manual.
+GitHub Actions uses the same CLI. Select a distro (or all four) and desktop (GNOME, KDE, or both). Changes to build inputs or scripts on main build both desktops for all four distributions; documentation-only changes do not trigger image builds. Each image is checksum-verified and its compressed stream is tested before upload; the manifest and checksums are printed in the job log. Image release publication remains explicit and manual.
 
 ## Configuration
 
