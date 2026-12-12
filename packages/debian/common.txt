@@ -1,0 +1,25 @@
+# debian base and shared desktop packages
+linux-gaokun3
+systemd-sysv
+sudo
+systemd-boot-efi
+dracut
+locales
+ca-certificates
+e2fsprogs
+dosfstools
+systemd-resolved
+network-manager
+wpasupplicant
+bluez
+alsa-ucm-conf
+fonts-noto-cjk
+fonts-noto-color-emoji
+fcitx5-pinyin
+firefox-esr-l10n-zh-cn
+openssh-server
+wget
+protection-domain-mapper
+qrtr-tools
+mesa-vulkan-drivers
+gstreamer1.0-plugins-bad

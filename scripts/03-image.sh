@@ -27,9 +27,6 @@ for cmd in parted losetup mkfs.vfat mkfs.ext4 blkid rsync sha256sum zstd chroot 
   command -v "$cmd" >/dev/null 2>&1 || { echo "Missing required tool: $cmd" >&2; exit 1; }
 done
 
-UPDATE_KEY="$REPO_DIR/board/repo/gaokun3.asc"
-printf '%s  %s\n' "$UPDATE_REPO_KEY_SHA256" "$UPDATE_KEY" | sha256sum -c -
-
 WORKDIR="${WORKDIR:-$REPO_DIR/out}"
 mkdir -p "$WORKDIR"
 WORKDIR="$(cd -- "$WORKDIR" && pwd)"
@@ -37,27 +34,22 @@ WORKDIR="$(cd -- "$WORKDIR" && pwd)"
 ROOTFS_DIR="$WORKDIR/rootfs/${DISTRO}-${DESKTOP}"
 ARTIFACTS_DIR="$WORKDIR/artifacts"
 
-case "$DISTRO" in
-  ubuntu|debian) PLATFORM_FORMAT=deb ;;
-  fedora) PLATFORM_FORMAT=rpm ;;
-  arch) PLATFORM_FORMAT=arch ;;
-esac
-PLATFORM_DIR="${PLATFORM_PACKAGES_DIR:-$WORKDIR/platform-packages/$PLATFORM_FORMAT}"
-if [[ -z "${PLATFORM_PACKAGES_DIR:-}" ]]; then
-  WORKDIR="$WORKDIR" bash "$REPO_DIR/scripts/01-platform.sh" "$DISTRO"
-fi
-KREL="$(python3 "$REPO_DIR/scripts/platform-packages.py" check "$PLATFORM_DIR" "$DISTRO" "$KERNEL_COMMIT" "$PLATFORM_FIRMWARE_COMMIT" "$PLATFORM_KERNEL_RELEASE" "$PLATFORM_FIRMWARE_VERSION" "$PLATFORM_SUPPORT_VERSION")"
 if [[ ! -d "$ROOTFS_DIR/etc" ]]; then
   echo "Rootfs not found. Run 'sudo ./build.sh rootfs $DISTRO $DESKTOP' first." >&2
   exit 1
 fi
 
-SENSOR_SHA_VAR="SENSORS_CONFIG_SHA256_${DISTRO^^}"
-SENSOR_LOCK="$ROOTFS_DIR/usr/share/gaokun3/sensors-config.build-sha256"
-if [[ ! -f "$SENSOR_LOCK" || "$(<"$SENSOR_LOCK")" != "${!SENSOR_SHA_VAR}" ]]; then
-  echo "Sensor package does not match this build. Run 'sudo ./build.sh rootfs $DISTRO $DESKTOP' first." >&2
-  exit 1
-fi
+# Resolve the single kernel actually installed by the package manager.
+markers=("$ROOTFS_DIR"/usr/lib/modules/*/gaokun3-kernel)
+[[ ${#markers[@]} == 1 && -f "${markers[0]}" ]] || { echo "Expected one packaged kernel" >&2; exit 1; }
+KREL="$(basename "$(dirname "${markers[0]}")")"
+[[ "$KREL" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-rc[0-9]+)?-gaokun3-[0-9]+$ ]]
+test -s "$ROOTFS_DIR/usr/lib/systemd/system/hexagonrpcd.service.d/gaokun3.conf"
+test -s "$ROOTFS_DIR/usr/lib/udev/rules.d/99-gaokun3-sensors.rules"
+test -s "$ROOTFS_DIR/usr/share/gaokun3/hexagonrpcd-root/sensors/registry/registry"
+test ! -e "$ROOTFS_DIR/usr/lib/modules/$KREL/build"
+FW_VERSION="$(cat "$ROOTFS_DIR/usr/share/gaokun3/firmware-version")"
+SUPPORT_VERSION="$(cat "$ROOTFS_DIR/usr/share/gaokun3/support-version")"
 
 mkdir -p "$ARTIFACTS_DIR"
 
@@ -91,7 +83,6 @@ LOOP=""
 MNT="$(mktemp -d "$WORKDIR/mnt.XXXXXX")"
 cleanup() {
   set +e
-  if [[ "$DISTRO" == arch ]]; then umount "$MNT/etc/pacman.d/gnupg" 2>/dev/null || true; fi
   umount "$MNT/dev/pts" 2>/dev/null || true
   umount "$MNT/dev" 2>/dev/null || true
   umount "$MNT/proc" 2>/dev/null || true
@@ -136,15 +127,6 @@ mount -t proc proc "$MNT/proc"
 mount -t sysfs sys "$MNT/sys"
 mount -t tmpfs tmpfs "$MNT/run"
 
-# Use the bootstrap keyring only in RAM during the local package transaction.
-if [[ "$DISTRO" == arch ]]; then
-  install -d -m 0700 "$MNT/etc/pacman.d/gnupg"
-  mount -t tmpfs -o mode=0700 tmpfs "$MNT/etc/pacman.d/gnupg"
-  cp -a "$ROOTFS_DIR/etc/pacman.d/gnupg/." "$MNT/etc/pacman.d/gnupg/"
-fi
-
-echo "==> Installing native Gaokun3 runtime packages ($KREL; no headers)"
-python3 "$REPO_DIR/scripts/platform-packages.py" install "$PLATFORM_DIR" "$DISTRO" "$KERNEL_COMMIT" "$PLATFORM_FIRMWARE_COMMIT" "$PLATFORM_KERNEL_RELEASE" "$PLATFORM_FIRMWARE_VERSION" "$PLATFORM_SUPPORT_VERSION" --root "$MNT"
 # The support package registers per-card UCM aliases at device discovery.
 # Do not overwrite the distribution-owned shared SC8280XP dispatcher.
 test -x "$MNT/usr/libexec/gaokun3/ucm-alias"
@@ -152,38 +134,11 @@ test -s "$MNT/usr/lib/udev/rules.d/90-gaokun3-ucm.rules"
 test -s "$MNT/usr/lib/modules/$KREL/vmlinuz"
 test -d "$MNT/usr/lib/modules/$KREL/kernel"
 test -s "$MNT/usr/lib/modules/$KREL/dtb/$KERNEL_DTB"
-# Configure future updates only after the pinned local installation.
-case "$DISTRO" in
-  ubuntu|debian)
-    install -Dm0644 "$UPDATE_KEY" "$MNT/usr/share/keyrings/gaokun3.asc"
-    install -d "$MNT/etc/apt/sources.list.d"
-    printf 'deb [arch=arm64 signed-by=/usr/share/keyrings/gaokun3.asc] %s/apt/ ./\n' \
-      "$UPDATE_REPO_URL" > "$MNT/etc/apt/sources.list.d/gaokun3.list"
-    ;;
-  fedora)
-    install -Dm0644 "$UPDATE_KEY" "$MNT/etc/pki/rpm-gpg/RPM-GPG-KEY-gaokun3"
-    install -d "$MNT/etc/yum.repos.d"
-    cat > "$MNT/etc/yum.repos.d/gaokun3.repo" <<EOF
-[gaokun3]
-name=Gaokun3 platform packages
-baseurl=$UPDATE_REPO_URL/rpm/
-enabled=1
-gpgcheck=1
-repo_gpgcheck=1
-gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-gaokun3
-EOF
-    ;;
-  arch)
-    umount "$MNT/etc/pacman.d/gnupg"
-    install -Dm0644 "$UPDATE_KEY" "$MNT/usr/share/gaokun3/gaokun3.asc"
-    install -Dm0755 "$REPO_DIR/board/repo/gaokun3-pacman-init" "$MNT/usr/lib/gaokun3/pacman-init"
-    cat >> "$MNT/etc/pacman.conf" <<EOF
-
-[gaokun3]
-SigLevel = Required TrustedOnly
-Server = $UPDATE_REPO_URL/arch/
-EOF
-    cat > "$MNT/etc/systemd/system/gaokun3-pacman-init.service" <<EOF
+# The build keyring was excluded from rsync. Seed a fresh identity on the device.
+if [[ "$DISTRO" == arch ]]; then
+  install -d -m0700 "$MNT/etc/pacman.d/gnupg"
+  mkdir -p "$MNT/etc/systemd/system"
+  cat > "$MNT/etc/systemd/system/gaokun3-pacman-init.service" <<EOF
 [Unit]
 Description=Initialize per-device Pacman trust for Gaokun3
 ConditionPathExists=!/etc/pacman.d/gnupg/gaokun3-ready
@@ -197,8 +152,7 @@ ExecStart=/usr/lib/gaokun3/pacman-init $UPDATE_REPO_FINGERPRINT
 [Install]
 WantedBy=multi-user.target
 EOF
-    ;;
-esac
+fi
 
 # Fedora SELinux: allow fprintd to use the gaokun3 fingerprint device and GPIO reset.
 if [[ "$DISTRO" == "fedora" ]]; then
@@ -224,11 +178,9 @@ if [[ "$DESKTOP" == "kde" && "$DISTRO" != "fedora" ]]; then
     "$MNT/etc/systemd/system/gaokun3-firstboot-user.service"
 fi
 
-# Fedora: exclude distro kernel & Gaokun3-patched packages, disable dracut rescue entry, and seed basic locale/keymap/tz.
+# Keep the generic Fedora kernel out of future transactions.
 if [[ "$DISTRO" == "fedora" ]]; then
-  if [[ -f "$MNT/etc/dnf/dnf.conf" ]] && ! grep -q '^excludepkgs=' "$MNT/etc/dnf/dnf.conf"; then
-    printf '\nexcludepkgs=kernel,kernel-core,kernel-modules,kernel-modules-core,hexagonrpc,libssc,iio-sensor-proxy,libfprint,libcamera-gaokun,pipewire-plugin-libcamera,qcom-va-driver\n' >> "$MNT/etc/dnf/dnf.conf"
-  fi
+  printf '\nexcludepkgs=kernel,kernel-core,kernel-modules,kernel-modules-core\n' >> "$MNT/etc/dnf/dnf.conf"
   install -d "$MNT/etc/kernel/install.d"
   ln -sf /dev/null "$MNT/etc/kernel/install.d/51-dracut-rescue.install"
   printf 'LANG=en_US.UTF-8\n' > "$MNT/etc/locale.conf"
@@ -236,22 +188,23 @@ if [[ "$DISTRO" == "fedora" ]]; then
   ln -sf ../usr/share/zoneinfo/UTC "$MNT/etc/localtime"
 fi
 
-# Arch Linux ARM: enable wheel sudoers (with password), protect Gaokun3-patched packages, and seed basic locale/keymap/tz.
+# Arch Linux ARM: enable wheel sudoers (with password), and seed basic locale/keymap/tz.
 if [[ "$DISTRO" == "arch" ]]; then
   install -d -m 0750 "$MNT/etc/sudoers.d"
   printf '%%wheel ALL=(ALL:ALL) ALL\n' > "$MNT/etc/sudoers.d/10-wheel"
   chmod 0440 "$MNT/etc/sudoers.d/10-wheel"
-  if [[ -f "$MNT/etc/pacman.conf" ]] && ! grep -q '^IgnorePkg' "$MNT/etc/pacman.conf"; then
-    sed -i 's/^#IgnorePkg[[:space:]]*=.*/IgnorePkg = hexagonrpc libssc libfprint libcamera-gaokun pipewire-libcamera qcom-va-driver/' "$MNT/etc/pacman.conf"
-  fi
   printf 'LANG=en_US.UTF-8\n' > "$MNT/etc/locale.conf"
   printf 'KEYMAP=us\n' > "$MNT/etc/vconsole.conf"
   ln -sf ../usr/share/zoneinfo/UTC "$MNT/etc/localtime"
 fi
 
+if [[ "$DISTRO:$DESKTOP" == ubuntu:kde ]]; then
+  install -Dm644 "$REPO_DIR/board/network/ubuntu-ethernet.conf" "$MNT/etc/NetworkManager/conf.d/99-gaokun3-ethernet.conf"
+fi
+
 cat > "$MNT/etc/fstab" <<EOF
 UUID=${ROOT_UUID}  /          ext4  errors=remount-ro,noatime                       0  1
-UUID=${EFI_UUID}   /boot/efi  vfat  defaults,nofail,x-systemd.device-timeout=10s    0  2
+UUID=${EFI_UUID}   /boot/efi  vfat  defaults,nofail,x-systemd.device-timeout=60s    0  2
 EOF
 
 printf '%s\n' "$DISTRO" > "$MNT/etc/hostname"
@@ -372,6 +325,18 @@ install -m 0644 "$SD_BOOT_EFI" "$MNT/boot/efi/EFI/BOOT/BOOTAA64.EFI"
 
 test -s "$UKI_PATH"
 
+# Record the native package database, including exact distro versions.
+INVENTORY="$ARTIFACTS_DIR/$IMAGE_NAME.packages.txt"
+case "$DISTRO" in
+  ubuntu|debian) chroot "$MNT" dpkg-query -W -f='${Package} ${Version}\n' ;;
+  fedora) chroot "$MNT" rpm -qa --qf '%{NAME} %{EPOCHNUM}:%{VERSION}-%{RELEASE}\n' ;;
+  arch) chroot "$MNT" pacman -Q ;;
+esac | LC_ALL=C sort > "$INVENTORY"
+for pkg in gaokun3-support gaokun3-userspace gaokun3-sensors-config libcamera-gaokun qcom-va-driver; do
+  grep -E "^$pkg " "$INVENTORY"
+done
+
+
 cat > "$MNT/boot/efi/loader/loader.conf" <<'EOF'
 default @saved
 timeout 5
@@ -387,7 +352,7 @@ if [[ "${SKIP_COMPRESS:-0}" == "1" ]]; then
   echo "==> Skipping zstd compression (SKIP_COMPRESS=1) and writing checksum"
   (
     cd "$ARTIFACTS_DIR"
-    sha256sum "$(basename "$IMAGE_RAW")" > "$SHA256_FILE"
+    sha256sum "$(basename "$INVENTORY")" "$(basename "$IMAGE_RAW")" > "$SHA256_FILE"
   )
   ZST_SIZE=0
 else
@@ -396,7 +361,7 @@ else
 
   (
     cd "$ARTIFACTS_DIR"
-    sha256sum "$(basename "$IMAGE_RAW")" "$(basename "$IMAGE_ZST")" > "$SHA256_FILE"
+    sha256sum "$(basename "$INVENTORY")" "$(basename "$IMAGE_RAW")" "$(basename "$IMAGE_ZST")" > "$SHA256_FILE"
   )
   ZST_SIZE="$(stat -c '%s' "$IMAGE_ZST")"
 fi
@@ -404,7 +369,6 @@ fi
 BUILD_COMMIT="$(git -C "$REPO_DIR" rev-parse --short HEAD 2>/dev/null || echo unknown)"
 RAW_SIZE="$(stat -c '%s' "$IMAGE_RAW")"
 
-PACKAGES_SHA_VAR="PACKAGES_SHA256_${DISTRO^^}"
 cat > "$MANIFEST_FILE" <<EOF
 image_name=${IMAGE_NAME}
 distro=${DISTRO}
@@ -412,21 +376,15 @@ distro_version=${DISTRO_VERSION}
 desktop=${DESKTOP}
 build_time_utc=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
 build_repo_commit=${BUILD_COMMIT}
-kernel_repo=${KERNEL_REPO}
-kernel_commit=${KERNEL_COMMIT}
-kernel_defconfig=${KERNEL_DEFCONFIG}
-kernel_release=${KREL}
-kernel_dtb=${KERNEL_DTB}
-packages_release=${PACKAGES_RELEASE}
-packages_sha256=${!PACKAGES_SHA_VAR}
+kernel_release=$KREL
+kernel_dtb=$KERNEL_DTB
+packages_file=$(basename "$INVENTORY")
+packages_sha256=$(sha256sum "$INVENTORY" | cut -d' ' -f1)
+firmware_package_version=$FW_VERSION
+support_package_version=$SUPPORT_VERSION
 update_repo_url=$UPDATE_REPO_URL
 update_repo_fingerprint=$UPDATE_REPO_FINGERPRINT
 update_repo_key_sha256=$UPDATE_REPO_KEY_SHA256
-sensors_config_release=${SENSORS_CONFIG_RELEASE}
-sensors_config_sha256=${!SENSOR_SHA_VAR}
-firmware_commit=${PLATFORM_FIRMWARE_COMMIT}
-firmware_package_version=${PLATFORM_FIRMWARE_VERSION}
-support_package_version=${PLATFORM_SUPPORT_VERSION}
 bootloader=systemd-boot
 boot_format=uki
 uki_entry=EFI/Linux/${UKI_FILENAME}
@@ -441,21 +399,8 @@ compressed_image=$(basename "$IMAGE_ZST")
 compressed_size_bytes=${ZST_SIZE}
 EOF
 
-if [[ -z "${PLATFORM_PACKAGES_DIR:-}" ]]; then
-  cat >> "$MANIFEST_FILE" <<EOF
-platform_source=release
-platform_kernel_tag=$PLATFORM_KERNEL_TAG
-platform_kernel_manifest_sha256=$PLATFORM_KERNEL_MANIFEST_SHA256
-platform_firmware_tag=$PLATFORM_FIRMWARE_TAG
-platform_firmware_manifest_sha256=$PLATFORM_FIRMWARE_MANIFEST_SHA256
-platform_support_tag=$PLATFORM_SUPPORT_TAG
-platform_support_manifest_sha256=$PLATFORM_SUPPORT_MANIFEST_SHA256
-EOF
-else
-  echo "platform_source=local" >> "$MANIFEST_FILE"
-fi
-
 if [[ -n "${SUDO_UID:-}" && -n "${SUDO_GID:-}" ]]; then
+  chown "$SUDO_UID:$SUDO_GID" "$INVENTORY"
   if [[ "${SKIP_COMPRESS:-0}" == "1" ]]; then
     chown "$SUDO_UID:$SUDO_GID" "$IMAGE_RAW" "$SHA256_FILE" "$MANIFEST_FILE"
   else

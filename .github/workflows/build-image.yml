@@ -69,9 +69,6 @@ jobs:
             sudo apt-get install -y podman
           fi
 
-      - name: Fetch pinned platform releases
-        run: ./build.sh platform "$DISTRO"
-
       - name: Build rootfs
         run: sudo ./build.sh rootfs "$DISTRO" "$DESKTOP"
 
@@ -95,6 +92,7 @@ jobs:
             out/artifacts/*.img.zst
             out/artifacts/*.sha256
             out/artifacts/*.manifest.txt
+            out/artifacts/*.packages.txt
 
       - name: Publish GitHub Release
         if: github.event_name == 'workflow_dispatch' && inputs.publish_release
@@ -114,11 +112,12 @@ jobs:
 
           Choose the `*.img.zst` for your distribution (Ubuntu, Debian, Fedora, or Arch Linux ARM) and desktop (GNOME or KDE). Images appear here as their builds finish.
 
-          Each image has a matching `*.sha256` file with checksums for the compressed and raw disk images. The matching `*.manifest.txt` records its kernel, userspace package release, and build commit.
+          Each image has a matching `*.sha256` file with checksums for the compressed and raw disk images. The matching `*.manifest.txt` records its kernel, signed repository and build commit. See *.packages.txt for installed versions.
           EOF
           fi
 
           gh release upload "$TAG" -R "$REPO" --clobber \
             out/artifacts/*.img.zst \
             out/artifacts/*.sha256 \
-            out/artifacts/*.manifest.txt
+            out/artifacts/*.manifest.txt \
+            out/artifacts/*.packages.txt

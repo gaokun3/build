@@ -1,0 +1,12 @@
+# ubuntu base and shared desktop packages
+linux-gaokun3
+ubuntu-minimal
+ubuntu-standard
+systemd-boot-efi
+fcitx5-pinyin
+openssh-server
+protection-domain-mapper
+qrtr-tools
+mesa-vulkan-drivers
+gstreamer1.0-plugins-bad
+network-manager

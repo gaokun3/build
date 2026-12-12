@@ -46,83 +46,31 @@ if [[ "$DISTRO" == "fedora" ]]; then
   fi
 fi
 
-PKG_LIST="$REPO_DIR/packages/$DISTRO/$DESKTOP.txt"
-if [[ ! -f "$PKG_LIST" ]]; then
-  echo "Package list not found: $PKG_LIST" >&2
-  exit 1
-fi
-
+UPDATE_KEY="$REPO_DIR/board/repo/gaokun3.asc"
+printf '%s  %s\n' "$UPDATE_REPO_KEY_SHA256" "$UPDATE_KEY" | sha256sum -c -
 PACKAGES=()
-while IFS= read -r line || [[ -n "$line" ]]; do
-  line="${line%%#*}"
-  line="${line#"${line%%[![:space:]]*}"}"
-  line="${line%"${line##*[![:space:]]}"}"
-  [[ -n "$line" ]] && PACKAGES+=("$line")
-done < "$PKG_LIST"
-
-if [[ ${#PACKAGES[@]} -eq 0 ]]; then
-  echo "Package list is empty: $PKG_LIST" >&2
-  exit 1
-fi
+declare -A seen=()
+for list in "$REPO_DIR/packages"/{common,"$DISTRO/common","$DISTRO/$DESKTOP"}.txt; do
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    line="${line%%#*}"
+    line="${line#"${line%%[![:space:]]*}"}"
+    line="${line%"${line##*[![:space:]]}"}"
+    [[ -n "$line" ]] || continue
+    [[ "$line" != -* && "$line" != *[[:space:]]* ]] || { echo "Invalid entry in $list: $line" >&2; exit 1; }
+    if [[ -z "${seen[$line]:-}" ]]; then
+      PACKAGES+=("$line")
+      seen[$line]=1
+    fi
+  done < "$list"
+done
+[[ ${#PACKAGES[@]} -gt 0 ]]
+echo "==> $DISTRO/$DESKTOP: ${PACKAGES[*]}"
 
 WORKDIR="${WORKDIR:-$REPO_DIR/out}"
 mkdir -p "$WORKDIR/cache" "$WORKDIR/rootfs"
 WORKDIR="$(cd -- "$WORKDIR" && pwd)"
 
 ROOTFS_DIR="$WORKDIR/rootfs/${DISTRO}-${DESKTOP}"
-
-case "$DISTRO" in
-  ubuntu) PACKAGES_SHA256="$PACKAGES_SHA256_UBUNTU" ;;
-  debian) PACKAGES_SHA256="$PACKAGES_SHA256_DEBIAN" ;;
-  fedora) PACKAGES_SHA256="$PACKAGES_SHA256_FEDORA" ;;
-  arch)   PACKAGES_SHA256="$PACKAGES_SHA256_ARCH" ;;
-esac
-
-GAOKUN_PKGS_TAR="$WORKDIR/cache/gaokun3-packages-${DISTRO}-${PACKAGES_RELEASE}.tar.gz"
-GAOKUN_PKGS_URL="${PACKAGES_BASE_URL}/gaokun3-packages-${DISTRO}-arm64.tar.gz"
-echo "==> Fetching Gaokun3 userspace packages (${DISTRO}, ${PACKAGES_RELEASE})"
-if [[ ! -f "$GAOKUN_PKGS_TAR" ]] || ! printf '%s  %s\n' "$PACKAGES_SHA256" "$GAOKUN_PKGS_TAR" | sha256sum -c - >/dev/null 2>&1; then
-  rm -f "$GAOKUN_PKGS_TAR"
-  curl -fsSL --retry 3 -o "$GAOKUN_PKGS_TAR" "$GAOKUN_PKGS_URL"
-fi
-printf '%s  %s\n' "$PACKAGES_SHA256" "$GAOKUN_PKGS_TAR" | sha256sum -c -
-
-GAOKUN_PKGS_DIR="$WORKDIR/cache/gaokun3-packages-${DISTRO}-${PACKAGES_RELEASE}"
-rm -rf "$GAOKUN_PKGS_DIR"
-mkdir -p "$GAOKUN_PKGS_DIR"
-tar -xzf "$GAOKUN_PKGS_TAR" -C "$GAOKUN_PKGS_DIR"
-(
-  cd "$GAOKUN_PKGS_DIR"
-  sha256sum -c SHA256SUMS >/dev/null
-)
-
-# Install the standalone board profile in the same native package transaction.
-case "$DISTRO" in
-  ubuntu|debian) SENSOR_PKG="gaokun3-sensors-config_${SENSORS_CONFIG_VERSION}-1_all.deb" ;;
-  fedora) SENSOR_PKG="gaokun3-sensors-config-${SENSORS_CONFIG_VERSION}-1.noarch.rpm" ;;
-  arch) SENSOR_PKG="gaokun3-sensors-config-${SENSORS_CONFIG_VERSION}-1-any.pkg.tar.zst" ;;
-esac
-SENSOR_SHA_VAR="SENSORS_CONFIG_SHA256_${DISTRO^^}"
-SENSOR_SHA="${!SENSOR_SHA_VAR}"
-SENSOR_ASSET="$WORKDIR/cache/$SENSOR_PKG"
-echo "==> Fetching the board sensor package ($SENSORS_CONFIG_RELEASE)"
-if [[ ! -f "$SENSOR_ASSET" ]] || ! printf '%s  %s\n' "$SENSOR_SHA" "$SENSOR_ASSET" | sha256sum -c - >/dev/null 2>&1; then
-  rm -f "$SENSOR_ASSET"
-  curl -fsSL --retry 3 -o "$SENSOR_ASSET" "$SENSORS_CONFIG_BASE_URL/$SENSOR_PKG"
-fi
-printf '%s  %s\n' "$SENSOR_SHA" "$SENSOR_ASSET" | sha256sum -c -
-install -m0644 "$SENSOR_ASSET" "$GAOKUN_PKGS_DIR/$SENSOR_PKG"
-
-record_sensor_config() {
-  local gaokun_root="$ROOTFS_DIR/usr/share/gaokun3"
-  [[ -f "$ROOTFS_DIR/usr/lib/systemd/system/hexagonrpcd.service.d/gaokun3.conf" &&
-     -f "$ROOTFS_DIR/usr/lib/udev/rules.d/99-gaokun3-sensors.rules" &&
-     -f "$gaokun_root/hexagonrpcd-root/sensors/registry/registry" ]] || {
-    echo "The installed sensor package is missing required board files." >&2
-    exit 1
-  }
-  printf '%s\n' "$SENSOR_SHA" > "$gaokun_root/sensors-config.build-sha256"
-}
 
 if [[ -d "$ROOTFS_DIR" ]] && grep -Fq " $ROOTFS_DIR" /proc/mounts; then
   echo "Refusing to wipe rootfs with active mounts: $ROOTFS_DIR" >&2
@@ -163,11 +111,26 @@ case "$DISTRO" in
   fedora)
     DNF_CACHE="$WORKDIR/cache/dnf-fedora-${FEDORA_VERSION}"
     mkdir -p "$DNF_CACHE"
+    install -Dm0644 "$UPDATE_KEY" "$ROOTFS_DIR/etc/pki/rpm-gpg/RPM-GPG-KEY-gaokun3"
+    mkdir -p "$ROOTFS_DIR/etc/yum.repos.d"
+    cat > "$ROOTFS_DIR/etc/yum.repos.d/gaokun3.repo" <<EOF
+[gaokun3]
+name=Gaokun3
+baseurl=$UPDATE_REPO_URL/rpm/
+enabled=1
+priority=5
+skip_if_unavailable=False
+gpgcheck=1
+repo_gpgcheck=1
+gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-gaokun3
+EOF
     echo "==> Installing Fedora ${FEDORA_VERSION} packages via $CONTAINER_RUNTIME ($FEDORA_CONTAINER, ${#PACKAGES[@]} entries)"
     "$CONTAINER_RUNTIME" run --rm --privileged \
       -v "$ROOTFS_DIR:/target" \
       -v "$DNF_CACHE:/dnf-cache" \
-      -v "$GAOKUN_PKGS_DIR:/gaokun3-pkgs:ro" \
+      -v "$ROOTFS_DIR/etc/yum.repos.d/gaokun3.repo:/etc/yum.repos.d/gaokun3.repo:ro" \
+      -v "$UPDATE_KEY:/etc/pki/rpm-gpg/RPM-GPG-KEY-gaokun3:ro" \
+      -e GAOKUN3_UKI_DEFER=1 \
       "$FEDORA_CONTAINER" \
       bash -euo pipefail -c '
         # Remove container-only language/doc limits before installing a full desktop rootfs.
@@ -183,21 +146,12 @@ case "$DISTRO" in
           --setopt=install_weak_deps=True \
           --exclude=kernel,kernel-core,kernel-modules,kernel-modules-core \
           -y install "${@:2}"
-        dnf5 \
-          --installroot=/target \
-          --releasever="$1" \
-          --use-host-config \
-          --setopt=cachedir=/dnf-cache \
-          --setopt=keepcache=True \
-          --setopt=tsflags= \
-          -y install /gaokun3-pkgs/*.rpm
       ' -- "$FEDORA_VERSION" "${PACKAGES[@]}"
 
     rm -f "$ROOTFS_DIR/etc/resolv.conf"
     if [[ -f "$ROOTFS_DIR/usr/lib/systemd/system/systemd-resolved.service" ]]; then
       ln -s ../run/systemd/resolve/stub-resolv.conf "$ROOTFS_DIR/etc/resolv.conf"
     fi
-    record_sensor_config
     echo "Rootfs build complete: $ROOTFS_DIR"
     exit 0
     ;;
@@ -226,7 +180,6 @@ case "$DISTRO" in
 
     cleanup_arch() {
       set +e
-      umount "$ARCH_BOOT/mnt/gaokun3-pkgs" 2>/dev/null || true
       umount "$ARCH_BOOT/mnt/target" 2>/dev/null || true
       umount "$ARCH_BOOT/var/cache/pacman/pkg" 2>/dev/null || true
       umount "$ARCH_BOOT/dev/pts" 2>/dev/null || true
@@ -245,7 +198,7 @@ case "$DISTRO" in
       cp /etc/resolv.conf "$ARCH_BOOT/etc/resolv.conf"
     fi
 
-    mkdir -p "$ARCH_BOOT/mnt/target" "$ARCH_BOOT/mnt/gaokun3-pkgs" "$ARCH_BOOT/var/cache/pacman/pkg"
+    mkdir -p "$ARCH_BOOT/mnt/target" "$ARCH_BOOT/var/cache/pacman/pkg"
     mount --bind "$ARCH_BOOT" "$ARCH_BOOT"
     mount --make-private "$ARCH_BOOT"
     mount --bind /dev "$ARCH_BOOT/dev"
@@ -259,21 +212,31 @@ case "$DISTRO" in
     mount --make-private "$ARCH_BOOT/var/cache/pacman/pkg"
     mount --bind "$ROOTFS_DIR" "$ARCH_BOOT/mnt/target"
     mount --make-private "$ARCH_BOOT/mnt/target"
-    mount --bind "$GAOKUN_PKGS_DIR" "$ARCH_BOOT/mnt/gaokun3-pkgs"
-    mount --make-private "$ARCH_BOOT/mnt/gaokun3-pkgs"
+    install -m0644 "$UPDATE_KEY" "$ARCH_BOOT/gaokun3.asc"
+    install -m0755 "$REPO_DIR/board/repo/gaokun3-pacman-init" "$ARCH_BOOT/init-keyring"
+    cat > "$ARCH_BOOT/project.conf" <<EOF
+[gaokun3]
+SigLevel = Required TrustedOnly
+Server = $UPDATE_REPO_URL/arch/
 
+EOF
     echo "==> Installing Arch Linux ARM packages via pacstrap (${#PACKAGES[@]} entries)"
-    chroot "$ARCH_BOOT" /usr/bin/env LC_ALL=C bash -euo pipefail -c '
+    chroot "$ARCH_BOOT" /usr/bin/env LC_ALL=C FINGERPRINT="$UPDATE_REPO_FINGERPRINT" bash -euo pipefail -c '
       if [[ ! -f /etc/pacman.d/gnupg/trustdb.gpg ]]; then
         pacman-key --init
         pacman-key --populate archlinuxarm
       fi
       pacman -Sy --noconfirm --needed arch-install-scripts
-      pacstrap -K -c /mnt/target "$@"
-      mkdir -p /mnt/target/var/tmp/gaokun3-pkgs
-      cp /mnt/gaokun3-pkgs/*.pkg.tar.zst /mnt/target/var/tmp/gaokun3-pkgs/
-      arch-chroot /mnt/target bash -euo pipefail -c "pacman -U --noconfirm /var/tmp/gaokun3-pkgs/*.pkg.tar.zst"
-      rm -rf /mnt/target/var/tmp/gaokun3-pkgs
+      pacstrap -K -c /mnt/target base archlinuxarm-keyring
+      install -Dm644 /gaokun3.asc /mnt/target/usr/share/gaokun3/gaokun3.asc
+      install -Dm755 /init-keyring /mnt/target/usr/lib/gaokun3/pacman-init
+      # Keep the signed overlay before distro repositories for same-name packages.
+      conf=/mnt/target/etc/pacman.conf
+      grep -qx "\[core\]" "$conf"
+      sed -i "/^\[core\]$/e cat /project.conf" "$conf"
+      arch-chroot /mnt/target /usr/lib/gaokun3/pacman-init "$FINGERPRINT"
+      arch-chroot /mnt/target env GAOKUN3_UKI_DEFER=1 pacman -Syu --needed --noconfirm "$@"
+      arch-chroot /mnt/target gpgconf --homedir /etc/pacman.d/gnupg --kill all
       if [[ -f /mnt/target/etc/locale.gen ]]; then
         sed -i -E \
           -e "s/^# *(en_US\.UTF-8 UTF-8)/\1/" \
@@ -290,7 +253,6 @@ case "$DISTRO" in
     if [[ -f "$ROOTFS_DIR/usr/lib/systemd/system/systemd-resolved.service" ]]; then
       ln -s ../run/systemd/resolve/stub-resolv.conf "$ROOTFS_DIR/etc/resolv.conf"
     fi
-    record_sensor_config
     echo "Rootfs build complete: $ROOTFS_DIR"
     exit 0
     ;;
@@ -330,24 +292,25 @@ mount -t proc proc "$ROOTFS_DIR/proc"
 mount -t sysfs sys "$ROOTFS_DIR/sys"
 mount -t tmpfs tmpfs "$ROOTFS_DIR/run"
 
-echo "==> Installing packages from $PKG_LIST (${#PACKAGES[@]} entries)"
-chroot "$ROOTFS_DIR" /usr/bin/env LC_ALL=C DEBIAN_FRONTEND=noninteractive \
-  apt-get update
-chroot "$ROOTFS_DIR" /usr/bin/env LC_ALL=C DEBIAN_FRONTEND=noninteractive \
-  apt-get install -y "${PACKAGES[@]}"
-
-echo "==> Installing Gaokun3 userspace packages (${PACKAGES_RELEASE})"
-mkdir -p "$ROOTFS_DIR/tmp/gaokun3-pkgs"
-cp "$GAOKUN_PKGS_DIR"/*.deb "$ROOTFS_DIR/tmp/gaokun3-pkgs/"
-chroot "$ROOTFS_DIR" /usr/bin/env LC_ALL=C DEBIAN_FRONTEND=noninteractive \
-  bash -euo pipefail -c '
-    apt-get install -y --allow-downgrades /tmp/gaokun3-pkgs/*.deb
-    for deb in /tmp/gaokun3-pkgs/*.deb; do
-      pkg="$(dpkg-deb -f "$deb" Package)"
-      if [[ "$pkg" != "gaokun3-sensors-config" ]]; then apt-mark hold "$pkg"; fi
-    done
-  '
-rm -rf "$ROOTFS_DIR/tmp/gaokun3-pkgs"
+apt=(chroot "$ROOTFS_DIR" /usr/bin/env LC_ALL=C DEBIAN_FRONTEND=noninteractive GAOKUN3_UKI_DEFER=1 apt-get -o Acquire::Retries=3 -o APT::Update::Error-Mode=any)
+if [[ ! -s "$ROOTFS_DIR/etc/ssl/certs/ca-certificates.crt" ]]; then
+  "${apt[@]}" update
+  "${apt[@]}" install -y --no-install-recommends ca-certificates
+fi
+install -Dm0644 "$UPDATE_KEY" "$ROOTFS_DIR/usr/share/keyrings/gaokun3.asc"
+suite=apt-ubuntu-26.04
+[[ "$DISTRO" != debian ]] || suite="apt-debian-$DEBIAN_SUITE"
+mkdir -p "$ROOTFS_DIR/etc/apt/"{sources.list.d,preferences.d}
+for index in apt "$suite"; do
+  printf 'deb [arch=arm64 signed-by=/usr/share/keyrings/gaokun3.asc] %s/%s/ ./\n' "$UPDATE_REPO_URL" "$index"
+done > "$ROOTFS_DIR/etc/apt/sources.list.d/gaokun3.list"
+cat > "$ROOTFS_DIR/etc/apt/preferences.d/gaokun3" <<EOF
+Package: hexagonrpcd libssc2 libfprint-2-2 libspa-0.2-libcamera iio-sensor-proxy libcamera-gaokun qcom-va-driver
+Pin: release o=Gaokun3
+Pin-Priority: 990
+EOF
+"${apt[@]}" update
+"${apt[@]}" install -y "${PACKAGES[@]}"
 
 if [[ ( "$DISTRO" == "debian" || "$DISTRO" == "ubuntu" ) && -f "$ROOTFS_DIR/etc/locale.gen" ]]; then
   sed -i -E \
@@ -373,5 +336,4 @@ fi
 cleanup
 trap - EXIT
 
-record_sensor_config
 echo "Rootfs build complete: $ROOTFS_DIR"

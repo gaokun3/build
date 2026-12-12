@@ -11,12 +11,11 @@
 
 ## Repository Layout
 
-- `build.sh`: Single CLI entry point (`platform`, `rootfs`, `image`), shared by local builds and GitHub Actions.
-- `build.env`: Pinned upstream commits, URLs, checksums, and partition sizes.
-- `scripts/`: Linear stage scripts (`01-platform.sh`, `02-rootfs.sh`, `03-image.sh`).
-- `packages/<distro>/<desktop>.txt`: Plain, user-editable package lists.
-- Platform packages: consume the pinned independent public kernel, modules, firmware and support releases from `gaokun3/packages`, checking the manifest SHA256 and each package. Do not copy firmware or compile kernels in this repository. Keep Arch bootstrap on the upstream HTTPS latest URL; pin project-owned Release manifests and package checksums.
-- `board/`: Image-specific settings only (`firstboot/`, `sddm/`, `selinux/`, `repo/`). Hardware settings belong to native support packages. Configure the signed update repository after local installation. Never ship a private key or the bootstrap Pacman keyring.
+- `build.sh rootfs` and `build.sh image` are the only build stages. CI and local builds must use the same commands.
+- Keep distro bootstraps, partition sizes, kernel command line and signed source settings in build.env. Never add individual platform or userspace Release downloads here.
+- Combine packages/common.txt, packages/<distro>/common.txt and packages/<distro>/<desktop>.txt in that order. Put hardware dependencies in the gaokun3-userspace recipe in gaokun3/packages.
+- Install through signed native repositories. Keep APT suites separate and use a scoped key, DNF package and metadata checks, and Pacman database and package signatures. Exclude bootstrap keyrings from images.
+- Defer UKI creation until the new ESP and target cmdline exist. Verify the actual installed kernel, runtime files, package inventory and UKI. Keep desktop and first-boot policy under board/.
 
 ## Coding Style
 
@@ -29,6 +28,6 @@
 
 ## Maintenance
 
-- Use the pinned `gaokun3/linux` desktop-based kernel through its native packages; do not duplicate kernel source, patches, DTS, or defconfigs here.
+- Use the packaged `gaokun3/linux` desktop-based kernel through its native packages; do not duplicate kernel source, patches, DTS, or defconfigs here.
 - Keep manual image defaults at ubuntu and gnome. Expand all in the workflow matrix only. Keep workflows limited to input selection, standard tool setup, the local CLI, and artifacts. Do not hard-code previous CI runs or temporary validation fixtures.
 - Keep `README.md` and `AGENTS.md` focused on current usage and rules; do not record changelogs, task history, or development logs in them.

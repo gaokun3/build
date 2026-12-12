@@ -1,0 +1,5 @@
+# All desktops and distributions. One native package per line.
+gaokun3-userspace
+fprintd
+git
+htop

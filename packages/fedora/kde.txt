@@ -1,25 +1,11 @@
-# Fedora 45 KDE Plasma package list for Huawei MateBook E Go (gaokun3)
-# Lines starting with '#' and empty lines are ignored.
-# Installed via DNF5 with mandatory group packages and weak deps enabled.
-# Kernel, GRUB, and generic firmware are excluded; board files and Gaokun3 userspace packages come from build.
-
-# Base system & groups
-@core
-@standard
-@base-graphical
-@multimedia
-@firefox
+# fedora KDE additions
 @kde-desktop
-
-# KDE identity, Plasma Login Manager, and first-boot setup
 fedora-release-identity-kde-desktop
 desktop-backgrounds-kde
 kde-settings-plasmalogin
 plasma-login-manager
 plasma-setup
 plasma-keyboard
-
-# KDE desktop utilities & applications
 plasma-nm
 bluedevil
 plasma-pa
@@ -40,37 +26,5 @@ kinfocenter
 plasma-systemmonitor
 kamoso
 pipewire-gstreamer
-
-# Networking, Bluetooth, firewall, power, and Qualcomm IPC
-NetworkManager-wifi
-NetworkManager-tui
-bluez
-firewalld
-zram-generator-defaults
-systemd-oomd-defaults
-tuned-ppd
-openssh-server
-qrtr
-fprintd
-
-# Boot, SELinux, audio UCM, and Freedreno/Mesa GPU
-dracut
-systemd-boot-unsigned
-policycoreutils
-selinux-policy-targeted
-alsa-ucm
-mesa-dri-drivers
-mesa-vulkan-drivers
-
-# Locales & Chinese input method (Fcitx5)
-glibc-langpack-en
-glibc-langpack-zh
-langpacks-zh_CN
-fcitx5
-fcitx5-chinese-addons
 fcitx5-qt6
 kcm-fcitx5
-
-# CLI utilities
-git
-htop
