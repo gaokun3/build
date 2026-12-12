@@ -46,7 +46,8 @@ KREL="$(basename "$(dirname "${markers[0]}")")"
 [[ "$KREL" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-rc[0-9]+)?-gaokun3-[0-9]+$ ]]
 test -s "$ROOTFS_DIR/usr/lib/systemd/system/hexagonrpcd.service.d/gaokun3.conf"
 test -s "$ROOTFS_DIR/usr/lib/udev/rules.d/99-gaokun3-sensors.rules"
-test -s "$ROOTFS_DIR/usr/share/gaokun3/hexagonrpcd-root/sensors/registry/registry"
+# The empty registry marker is deliberately shipped as a zero-byte file.
+test -f "$ROOTFS_DIR/usr/share/gaokun3/hexagonrpcd-root/sensors/registry/registry"
 test ! -e "$ROOTFS_DIR/usr/lib/modules/$KREL/build"
 FW_VERSION="$(cat "$ROOTFS_DIR/usr/share/gaokun3/firmware-version")"
 SUPPORT_VERSION="$(cat "$ROOTFS_DIR/usr/share/gaokun3/support-version")"
