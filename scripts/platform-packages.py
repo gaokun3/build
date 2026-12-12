@@ -90,7 +90,19 @@ def install(root, distro, packages):
             subprocess.run(cmd + ["dnf5", "-y", "--setopt=install_weak_deps=False", "install"] + args, check=True)
             subprocess.run(cmd + ["dnf5", "clean", "all"], check=True)
         else:
-            subprocess.run(cmd + ["pacman", "-U", "--noconfirm"] + args, check=True)
+            # Local CI artifacts are unsigned; validate their manifest before
+            # allowing only this local transaction. Keep repository policy intact.
+            conf = tmp / "pacman-local.conf"
+            original = (root / "etc/pacman.conf").read_text()
+            if "[options]" not in original:
+                raise ValueError("pacman configuration has no [options]")
+            lines = original.splitlines()
+            lines = [line for line in lines if not re.match(r"^\s*LocalFileSigLevel\s*=", line)]
+            i = lines.index("[options]")
+            lines.insert(i + 1, "LocalFileSigLevel = Never")
+            conf.write_text("\n".join(lines) + "\n")
+            conf.chmod(0o644)
+            subprocess.run(cmd + ["pacman", "--config", "/" + str(conf.relative_to(root)), "-U", "--noconfirm"] + args, check=True)
     finally:
         for path, backup in reversed(backups):
             path.unlink(missing_ok=True)

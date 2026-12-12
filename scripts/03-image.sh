@@ -211,9 +211,10 @@ install -Dm0644 "$REPO_DIR/board/systemd/50-gaokun3.preset" \
 else
   echo "==> Installing native Gaokun3 runtime packages ($KREL; no headers)"
   python3 "$REPO_DIR/scripts/platform-packages.py" install "$PLATFORM_DIR" "$DISTRO" "$KERNEL_COMMIT" "$PLATFORM_FIRMWARE_COMMIT" --root "$MNT"
-  # The shared UCM dispatcher is still an image-specific override, not
-  # claimed by the support package over the distribution's alsa-ucm-conf.
-  install -Dm0644 "$MNT/usr/share/gaokun3/ucm2/sc8280xp.conf" "$MNT/usr/share/alsa/ucm2/Qualcomm/sc8280xp/sc8280xp.conf"
+  # The support package registers per-card UCM aliases at device discovery.
+  # Do not overwrite the distribution-owned shared SC8280XP dispatcher.
+  test -x "$MNT/usr/libexec/gaokun3/ucm-alias"
+  test -s "$MNT/usr/lib/udev/rules.d/90-gaokun3-ucm.rules"
   test -s "$MNT/usr/lib/modules/$KREL/vmlinuz"
   test -d "$MNT/usr/lib/modules/$KREL/kernel"
   test -s "$MNT/usr/lib/modules/$KREL/dtb/$KERNEL_DTB"
@@ -352,7 +353,7 @@ if [[ "$LEGACY_BUILD" == 1 ]]; then
 else
   # Same installed hook as subsequent package upgrades; never copy the
   # build host's machine-id or cmdline into the image.
-  MACHINE_ID="$(systemd-id128 new)" /usr/sbin/gaokun3-uki sync
+  MACHINE_ID="$(systemd-id128 new)" /usr/bin/gaokun3-uki sync
   test -s "/boot/efi/EFI/Linux/$DISTRO-$KREL.efi"
 fi
 
