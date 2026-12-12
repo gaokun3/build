@@ -10,12 +10,12 @@
 
 ## Repository Layout
 
-- `build.sh`: Single CLI entry point (`kernel`, `rootfs`, `image`), shared by local builds and GitHub Actions.
+- `build.sh`: Single CLI entry point (`platform`, `rootfs`, `image`), shared by local builds and GitHub Actions.
 - `build.env`: Pinned upstream commits, URLs, checksums, and partition sizes.
-- `scripts/`: Linear stage scripts (`01-kernel.sh`, `02-rootfs.sh`, `03-image.sh`).
+- `scripts/`: Linear stage scripts (`01-platform.sh`, `02-rootfs.sh`, `03-image.sh`).
 - `packages/<distro>/<desktop>.txt`: Plain, user-editable package lists.
-- `firmware/`: Local device firmware files, `SHA256SUMS`, and provenance notes (`README.md`). Do not add Android-only userspace binaries or unverified files.
-- `board/`: Shallow, feature-organized board configurations (`audio/`, `bluetooth/`, `dracut/`, `fingerprint/`, `firstboot/`, `modules/`, `sddm/`, `sensors/`) so files are easy to edit and each feature can later be packaged independently (DEB/RPM/PKGBUILD).
+- Platform packages: consume the pinned native kernel, modules, firmware and support packages from `gaokun3/packages`. Do not copy firmware or compile kernels in this repository.
+- `board/`: Image-specific settings only (`firstboot/`, `sddm/`, `selinux/`). Hardware settings belong to native support packages.
 
 ## Coding Style
 
@@ -28,5 +28,6 @@
 
 ## Maintenance
 
-- Use upstream `gaokun3-dev/linux` directly (`gaokun3_defconfig`, drivers, and DTS); do not duplicate kernel source, patches, DTS, or defconfigs here.
+- Use the pinned `gaokun3/linux` desktop-based kernel through its native packages; do not duplicate kernel source, patches, DTS, or defconfigs here.
+- Keep workflows limited to input selection, standard tool setup, the local CLI, and artifacts. Do not hard-code previous CI runs or temporary validation fixtures.
 - Keep `README.md` and `AGENTS.md` focused on current usage and rules; do not record changelogs, task history, or development logs in them.

@@ -31,31 +31,16 @@ WORKDIR="${WORKDIR:-$REPO_DIR/out}"
 mkdir -p "$WORKDIR"
 WORKDIR="$(cd -- "$WORKDIR" && pwd)"
 
-KERN_STAGE="$WORKDIR/kernel/install"
-KREL_FILE="$WORKDIR/kernel/kernelrelease"
 ROOTFS_DIR="$WORKDIR/rootfs/${DISTRO}-${DESKTOP}"
-FW_DIR="$REPO_DIR/firmware"
 ARTIFACTS_DIR="$WORKDIR/artifacts"
 
-LEGACY_BUILD="${GAOKUN3_LEGACY_BUILD:-0}"
 case "$DISTRO" in
   ubuntu|debian) PLATFORM_FORMAT=deb ;;
   fedora) PLATFORM_FORMAT=rpm ;;
   arch) PLATFORM_FORMAT=arch ;;
 esac
 PLATFORM_DIR="${PLATFORM_PACKAGES_DIR:-$WORKDIR/platform-packages/$PLATFORM_FORMAT}"
-if [[ "$LEGACY_BUILD" == 1 ]]; then
-  command -v ukify >/dev/null
-  if [[ ! -f "$KREL_FILE" || ! -d "$KERN_STAGE" ]]; then
-    echo "Legacy kernel build not found. Run './build.sh kernel' first." >&2
-    exit 1
-  fi
-  KREL="$(<"$KREL_FILE")"
-  FIRMWARE_SOURCE=local
-else
-  KREL="$(python3 "$REPO_DIR/scripts/platform-packages.py" check "$PLATFORM_DIR" "$DISTRO" "$KERNEL_COMMIT" "$PLATFORM_FIRMWARE_COMMIT")"
-  FIRMWARE_SOURCE="$PLATFORM_FIRMWARE_COMMIT"
-fi
+KREL="$(python3 "$REPO_DIR/scripts/platform-packages.py" check "$PLATFORM_DIR" "$DISTRO" "$KERNEL_COMMIT" "$PLATFORM_FIRMWARE_COMMIT" "$PLATFORM_KERNEL_RELEASE" "$PLATFORM_FIRMWARE_VERSION" "$PLATFORM_SUPPORT_VERSION")"
 if [[ ! -d "$ROOTFS_DIR/etc" ]]; then
   echo "Rootfs not found. Run 'sudo ./build.sh rootfs $DISTRO $DESKTOP' first." >&2
   exit 1
@@ -69,12 +54,6 @@ if [[ ! -f "$SENSOR_LOCK" || "$(<"$SENSOR_LOCK")" != "${!SENSOR_SHA_VAR}" ]]; th
 fi
 
 mkdir -p "$ARTIFACTS_DIR"
-
-if [[ "$LEGACY_BUILD" == 1 ]]; then
-  echo "==> Verifying local firmware and the sensor companion binary"
-  (cd "$FW_DIR"; sha256sum -c SHA256SUMS >/dev/null)
-  (cd "$REPO_DIR/board/sensors"; sha256sum -c SHA256SUMS >/dev/null)
-fi
 
 case "$DISTRO" in
   ubuntu) DISTRO_VERSION="$UBUNTU_VERSION" ;;
@@ -150,76 +129,15 @@ mount -t proc proc "$MNT/proc"
 mount -t sysfs sys "$MNT/sys"
 mount -t tmpfs tmpfs "$MNT/run"
 
-if [[ "$LEGACY_BUILD" == 1 ]]; then
-echo "==> Installing kernel ($KREL) and firmware"
-rm -rf "$MNT/usr/lib/modules/$KREL"
-rsync -rlptD --chown=root:root --chmod=Du=rwx,Dgo=rx,Fa+rX,Fgo-w \
-  "$KERN_STAGE/" "$MNT/"
-
-install -d "$MNT/usr/lib/firmware"
-rsync -rlptD --chown=root:root --chmod=Du=rwx,Dgo=rx,Fa+rX,Fgo-w \
-  --exclude='/README.md' --exclude='/SHA256SUMS' \
-  "$FW_DIR/" "$MNT/usr/lib/firmware/"
-
-echo "==> Installing Gaokun3 board configuration"
-# Audio (ALSA UCM2 + WirePlumber soft-mixer)
-install -d "$MNT/usr/share/alsa/ucm2/Qualcomm/sc8280xp" "$MNT/etc/wireplumber/wireplumber.conf.d"
-install -m 0644 \
-  "$REPO_DIR/board/audio/sc8280xp.conf" \
-  "$REPO_DIR/board/audio/HUAWEI-Gaokun3.conf" \
-  "$REPO_DIR/board/audio/HUAWEI-Gaokun3-HiFi.conf" \
-  "$MNT/usr/share/alsa/ucm2/Qualcomm/sc8280xp/"
-install -m 0644 "$REPO_DIR/board/audio/51-gaokun-audio.conf" \
-  "$MNT/etc/wireplumber/wireplumber.conf.d/51-gaokun-audio.conf"
-
-# Bluetooth (per-device BDADDR patcher)
-install -Dm0755 "$REPO_DIR/board/bluetooth/patch-nvm-bdaddr.py" \
-  "$MNT/usr/local/bin/patch-nvm-bdaddr.py"
-install -Dm0644 "$REPO_DIR/board/bluetooth/patch-nvm-bdaddr.service" \
-  "$MNT/etc/systemd/system/patch-nvm-bdaddr.service"
-
-# Wi-Fi (stable per-SSID MAC for ath11k_pci across reboots)
-install -Dm0644 "$REPO_DIR/board/network/10-gaokun3-wifi-mac.conf" \
-  "$MNT/etc/NetworkManager/conf.d/10-gaokun3-wifi-mac.conf"
-
-# Initramfs, kernel modules, and fprintd drop-in
-install -Dm0644 "$REPO_DIR/board/dracut/90-gaokun3.conf" \
-  "$MNT/etc/dracut.conf.d/90-gaokun3.conf"
-install -Dm0644 "$REPO_DIR/board/fingerprint/10-gaokun.conf" \
-  "$MNT/etc/systemd/system/fprintd.service.d/10-gaokun.conf"
-rsync -rlptD --chown=root:root --chmod=Du=rwx,Dgo=rx,Fa+rX,Fgo-w \
-  "$REPO_DIR/board/modules/" "$MNT/etc/"
-
-# Camera (prefer qcom-ife hardware ISP pipeline with simple fallback)
-install -Dm0644 "$REPO_DIR/board/camera/configuration.yaml" \
-  "$MNT/etc/libcamera/configuration.yaml"
-
-# VA-API (allow GStreamer va plugin to use Iris V4L2 stateful backend)
-install -Dm0644 "$REPO_DIR/board/vaapi/90-gaokun3-vaapi.conf" \
-  "$MNT/etc/environment.d/90-gaokun3-vaapi.conf"
-install -Dm0644 "$REPO_DIR/board/vaapi/gaokun3-vaapi.sh" \
-  "$MNT/etc/profile.d/gaokun3-vaapi.sh"
-
-# Firmware companion stays separate from the package-owned sensor config.
-install -Dm0644 "$REPO_DIR/board/sensors/hexagonrpcd-root/dsp/sdsp/RSCS.bin" \
-  "$MNT/usr/share/gaokun3/hexagonrpcd-root/dsp/sdsp/RSCS.bin"
-
-# Keep board services enabled across first-boot `preset-all` (Fedora resets them).
-install -Dm0644 "$REPO_DIR/board/systemd/50-gaokun3.preset" \
-  "$MNT/usr/lib/systemd/system-preset/50-gaokun3.preset"
-
-else
-  echo "==> Installing native Gaokun3 runtime packages ($KREL; no headers)"
-  python3 "$REPO_DIR/scripts/platform-packages.py" install "$PLATFORM_DIR" "$DISTRO" "$KERNEL_COMMIT" "$PLATFORM_FIRMWARE_COMMIT" --root "$MNT"
-  # The support package registers per-card UCM aliases at device discovery.
-  # Do not overwrite the distribution-owned shared SC8280XP dispatcher.
-  test -x "$MNT/usr/libexec/gaokun3/ucm-alias"
-  test -s "$MNT/usr/lib/udev/rules.d/90-gaokun3-ucm.rules"
-  test -s "$MNT/usr/lib/modules/$KREL/vmlinuz"
-  test -d "$MNT/usr/lib/modules/$KREL/kernel"
-  test -s "$MNT/usr/lib/modules/$KREL/dtb/$KERNEL_DTB"
-fi
-
+echo "==> Installing native Gaokun3 runtime packages ($KREL; no headers)"
+python3 "$REPO_DIR/scripts/platform-packages.py" install "$PLATFORM_DIR" "$DISTRO" "$KERNEL_COMMIT" "$PLATFORM_FIRMWARE_COMMIT" "$PLATFORM_KERNEL_RELEASE" "$PLATFORM_FIRMWARE_VERSION" "$PLATFORM_SUPPORT_VERSION" --root "$MNT"
+# The support package registers per-card UCM aliases at device discovery.
+# Do not overwrite the distribution-owned shared SC8280XP dispatcher.
+test -x "$MNT/usr/libexec/gaokun3/ucm-alias"
+test -s "$MNT/usr/lib/udev/rules.d/90-gaokun3-ucm.rules"
+test -s "$MNT/usr/lib/modules/$KREL/vmlinuz"
+test -d "$MNT/usr/lib/modules/$KREL/kernel"
+test -s "$MNT/usr/lib/modules/$KREL/dtb/$KERNEL_DTB"
 # Fedora SELinux: allow fprintd to use the gaokun3 fingerprint device and GPIO reset.
 if [[ "$DISTRO" == "fedora" ]]; then
   install -d "$MNT/usr/share/gaokun3/selinux"
@@ -294,8 +212,7 @@ printf '%s\n' "$CMDLINE" > "$MNT/etc/kernel/cmdline"
 echo "==> Generating initramfs with dracut ($KREL)"
 
 
-chroot "$MNT" /usr/bin/env LC_ALL=C KREL="$KREL" DISTRO="$DISTRO" DESKTOP="$DESKTOP" LEGACY_BUILD="$LEGACY_BUILD" /bin/bash -euo pipefail <<'CHROOT_EOF'
-depmod -a "$KREL"
+chroot "$MNT" /usr/bin/env LC_ALL=C KREL="$KREL" DISTRO="$DISTRO" DESKTOP="$DESKTOP" /bin/bash -euo pipefail <<'CHROOT_EOF'
 
 if [[ "$DISTRO" == "fedora" ]]; then
   rpm --rebuilddb
@@ -347,15 +264,9 @@ for unit in systemd-pcrlock-firmware-code.service systemd-pcrlock-firmware-confi
 done
 systemctl set-default graphical.target
 
-if [[ "$LEGACY_BUILD" == 1 ]]; then
-  dracut --force --no-hostonly --kver "$KREL" "/boot/initrd.img-$KREL"
-  test -s "/boot/initrd.img-$KREL"
-else
-  # Same installed hook as subsequent package upgrades; never copy the
-  # build host's machine-id or cmdline into the image.
-  MACHINE_ID="$(systemd-id128 new)" /usr/bin/gaokun3-uki sync
-  test -s "/boot/efi/EFI/Linux/$DISTRO-$KREL.efi"
-fi
+# Use the same installed UKI hook as normal package upgrades.
+MACHINE_ID="$(systemd-id128 new)" /usr/bin/gaokun3-uki sync
+test -s "/boot/efi/EFI/Linux/$DISTRO-$KREL.efi"
 
 # Leave machine-id and random seed generation to first boot on each device.
 rm -f /var/lib/systemd/random-seed /var/lib/systemd/credential.secret /var/lib/dbus/machine-id
@@ -370,15 +281,9 @@ if [[ "$DISTRO" == "fedora" && -f /etc/selinux/targeted/contexts/files/file_cont
 fi
 CHROOT_EOF
 
-echo "==> Installing systemd-boot and building UKI (${DISTRO}-${KREL}.efi)"
+echo "==> Installing systemd-boot"
 SD_BOOT_EFI="$MNT/usr/lib/systemd/boot/efi/systemd-bootaa64.efi"
-SD_STUB_EFI="$MNT/usr/lib/systemd/boot/efi/linuxaa64.efi.stub"
-for f in "$SD_BOOT_EFI" "$SD_STUB_EFI"; do
-  [[ -s "$f" ]] || { echo "Missing systemd-boot EFI binary in rootfs: $f" >&2; exit 1; }
-done
-
-OS_RELEASE_FILE="$MNT/usr/lib/os-release"
-[[ -f "$OS_RELEASE_FILE" ]] || OS_RELEASE_FILE="$MNT/etc/os-release"
+[[ -s "$SD_BOOT_EFI" ]] || { echo "Missing systemd-boot EFI binary: $SD_BOOT_EFI" >&2; exit 1; }
 
 UKI_FILENAME="${DISTRO}-${KREL}.efi"
 UKI_PATH="$MNT/boot/efi/EFI/Linux/$UKI_FILENAME"
@@ -391,19 +296,6 @@ install -d \
 
 install -m 0644 "$SD_BOOT_EFI" "$MNT/boot/efi/EFI/systemd/systemd-bootaa64.efi"
 install -m 0644 "$SD_BOOT_EFI" "$MNT/boot/efi/EFI/BOOT/BOOTAA64.EFI"
-
-if [[ "$LEGACY_BUILD" == 1 ]]; then
-ukify build \
-  --linux="$MNT/boot/vmlinuz-$KREL" \
-  --initrd="$MNT/boot/initrd.img-$KREL" \
-  --devicetree="$MNT/usr/lib/linux-image-$KREL/$KERNEL_DTB" \
-  --cmdline="@$MNT/etc/kernel/cmdline" \
-  --os-release="@$OS_RELEASE_FILE" \
-  --uname="$KREL" \
-  --stub="$SD_STUB_EFI" \
-  --output="$UKI_PATH"
-
-fi
 
 test -s "$UKI_PATH"
 
@@ -454,8 +346,9 @@ kernel_dtb=${KERNEL_DTB}
 packages_release=${PACKAGES_RELEASE}
 sensors_config_release=${SENSORS_CONFIG_RELEASE}
 sensors_config_sha256=${!SENSOR_SHA_VAR}
-firmware_source=${FIRMWARE_SOURCE}
-platform_package_mode=$((1 - LEGACY_BUILD))
+firmware_commit=${PLATFORM_FIRMWARE_COMMIT}
+firmware_package_version=${PLATFORM_FIRMWARE_VERSION}
+support_package_version=${PLATFORM_SUPPORT_VERSION}
 bootloader=systemd-boot
 boot_format=uki
 uki_entry=EFI/Linux/${UKI_FILENAME}

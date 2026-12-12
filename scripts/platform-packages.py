@@ -11,13 +11,13 @@ import subprocess
 import tempfile
 
 
-def validate(directory, distro, commit, firmware):
+def validate(directory, distro, commit, firmware, kernel_release, firmware_version, support_version):
     fmt = {"ubuntu": "deb", "debian": "deb", "fedora": "rpm", "arch": "arch"}[distro]
     manifest = json.loads((directory / "manifest.json").read_text())
     if manifest["format"] != fmt or manifest["kernel_commit"] != commit or manifest["firmware_commit"] != firmware:
         raise ValueError("Platform artifact format/source pins do not match build.env")
     kver = manifest["kernel_release"]
-    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:-rc[0-9]+)?-gaokun3-[0-9]+", kver):
+    if kver != kernel_release or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:-rc[0-9]+)?-gaokun3-[0-9]+", kver):
         raise ValueError("Unexpected kernel release")
     suffix = kver.replace("-gaokun3-", "-")
     names = {
@@ -30,6 +30,10 @@ def validate(directory, distro, commit, firmware):
     }[fmt]
     extension = {"deb": ".deb", "rpm": ".rpm", "arch": ".pkg.tar.zst"}[fmt]
     selected = {}
+    version, revision = kver.split("-gaokun3-")
+    kernel_version = version.replace("-rc", "rc" if fmt == "arch" else "~rc") + "-" + revision
+    native_arch = {"deb": "arm64", "rpm": "aarch64", "arch": "aarch64"}[fmt]
+    data_arch = {"deb": "all", "rpm": "noarch", "arch": "any"}[fmt]
     for package in manifest["packages"]:
         role = package["role"]
         if role in ("headers", "headers-tracking"):
@@ -38,6 +42,10 @@ def validate(directory, distro, commit, firmware):
             continue
         if role not in names or role in selected or package["name"] != names[role] or package["install"] is not True:
             raise ValueError("Invalid runtime package selection: " + repr(package))
+        expected_version = {"firmware": firmware_version, "support": support_version}.get(role, kernel_version)
+        expected_arch = data_arch if role in ("firmware", "support") else native_arch
+        if package["version"] != expected_version or package["architecture"] != expected_arch:
+            raise ValueError("Platform package version/architecture mismatch: " + package["name"])
         name = package["file"]
         if Path(name).name != name or not name.endswith(extension):
             raise ValueError("Invalid package filename")
@@ -118,9 +126,12 @@ def main():
     p.add_argument("distro", choices=["ubuntu", "debian", "fedora", "arch"])
     p.add_argument("kernel_commit")
     p.add_argument("firmware_commit")
+    p.add_argument("kernel_release")
+    p.add_argument("firmware_version")
+    p.add_argument("support_version")
     p.add_argument("--root", type=Path)
     a = p.parse_args()
-    kver, pkgs = validate(a.directory.resolve(), a.distro, a.kernel_commit, a.firmware_commit)
+    kver, pkgs = validate(a.directory.resolve(), a.distro, a.kernel_commit, a.firmware_commit, a.kernel_release, a.firmware_version, a.support_version)
     if a.action == "install":
         if a.root is None:
             p.error("--root required for install")

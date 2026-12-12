@@ -1,85 +1,48 @@
 # gaokun3/build
 
-ARM64 Linux desktop image build scripts and board adaptations for Huawei MateBook E Go (Gaokun3 / SC8280XP).
-
-Supported targets: **Ubuntu 26.04.1**, **Debian 14 (`forky`)**, **Fedora 45**, and **Arch Linux ARM**, each with **GNOME** or **KDE Plasma** (GPT + `systemd-boot` + UKI + `dracut`).
+ARM64 Linux desktop image builder for Huawei MateBook E Go (Gaokun3 / SC8280XP). Ubuntu 26.04.1, Debian 14 (forky), Fedora 45, and Arch Linux ARM are supported with GNOME or KDE Plasma. Images use GPT, systemd-boot, UKI and dracut.
 
 ## Requirements
 
-An ARM64 Linux host (or VM) is required for `rootfs` and `image` builds. Kernel compilation works natively on ARM64 Linux or with an `aarch64-linux-gnu-` cross-compiler.
-
-Ubuntu/Debian host packages (add `docker.io` or `podman` when building Fedora):
+Use an ARM64 Linux host or VM. Install the normal host tools:
 
 ```bash
 sudo apt-get update
-sudo apt-get install -y \
-  bc bison flex gcc make libssl-dev libelf-dev dwarves ccache \
-  curl git rsync parted dosfstools e2fsprogs zstd systemd-ukify \
-  debootstrap debian-archive-keyring podman
+sudo apt-get install -y curl git rsync parted dosfstools e2fsprogs zstd \
+  debootstrap debian-archive-keyring python3 gh
 ```
 
-## Package-based image assembly (validation branch)
+Fedora rootfs additionally needs Docker or Podman. Authenticate gh for Actions artifact downloads.
 
-Build platform packages independently in `gaokun3/packages:platform-packaging`. Download the matching DEB (Ubuntu/Debian), RPM (Fedora), or Arch artifact and its manifest. Set `PLATFORM_PACKAGES_DIR` to that extracted directory when running `sudo ./build.sh image ...`; the image script validates kernel/firmware commits and checksums and installs only runtime packages via the target package manager. No headers are installed. Initial UKI generation invokes the same installed kernel-install plugin used by package upgrades. `GAOKUN3_LEGACY_BUILD=1` explicitly enables the old staged-kernel/firmware path for rollback. No package release is required for this validation branch.
-
-## Build Steps
+## Build
 
 ```bash
-# Download and extract a trusted platform package artifact first.
-sudo ./build.sh rootfs ubuntu gnome   # distro: ubuntu|debian|fedora|arch, desktop: gnome|kde
-sudo env PLATFORM_PACKAGES_DIR=/absolute/path/to/deb ./build.sh image ubuntu gnome
+./build.sh platform ubuntu RUN_ID
+sudo ./build.sh rootfs ubuntu gnome
+sudo ./build.sh image ubuntu gnome
 ```
 
-For the explicit legacy rollback only: run `./build.sh kernel` and then `sudo env GAOKUN3_LEGACY_BUILD=1 ./build.sh image ...`. The manual Build Image workflow accepts a successful platform-package validation run ID; if cross-repository artifact access needs authorization, configure the optional `PLATFORM_ARTIFACT_TOKEN` secret with read-only Actions access to gaokun3/packages. Do not use a broad write token.
+Choose ubuntu, debian, fedora or arch and gnome or kde. RUN_ID is a successful platform package build in gaokun3/packages. The platform stage downloads the correct native packages and checks the source pins, versions and SHA256 values in the manifest. For local packages, skip the download stage and set PLATFORM_PACKAGES_DIR to the trusted extracted artifact directory when assembling the image.
 
-Stages:
+- platform: acquire the independent native kernel, firmware and support packages. Never build the kernel here.
+- rootfs: install distro packages and the pinned Gaokun3 userspace and sensor configuration packages.
+- image: create a new GPT image, install the native platform runtime packages (no headers), set device-specific cmdline/fstab, apply image-only board settings and call the installed UKI hook. No host disk or EFI NVRAM changes.
 
-- `kernel` (`scripts/01-kernel.sh`): Legacy fallback only. Normal package mode consumes the independently built native kernel, modules and DTB and does not compile the kernel.
-- `rootfs` (`scripts/02-rootfs.sh`): Builds the target rootfs from `packages/<distro>/<desktop>.txt` and installs the pinned sensor/fingerprint/camera/VA-API packages from `gaokun3/packages`:
-  - `ubuntu`: Official Ubuntu Base 26.04.1 ARM64 tarball + chroot `apt-get` (default recommends).
-  - `debian`: `debootstrap --variant=minbase` for Debian 14 (`forky`) + chroot `apt-get` (default recommends).
-  - `fedora`: Official `fedora:45` container (`docker` or `podman`) running `dnf5 --installroot` with mandatory group packages and weak dependencies enabled.
-  - `arch`: Cached official Arch Linux ARM bootstrapper running `pacstrap -K`.
-- `image` (`scripts/03-image.sh`): Verifies local firmware and the sensor companion, creates a GPT disk image (`1 GiB` FAT32 ESP + `11 GiB` ext4 root), applies `board/` adaptations, generates the initramfs with `dracut`, builds a UKI (`EFI/Linux/<distro>-<kernelrelease>.efi`) for `systemd-boot`, applies offline SELinux labeling on Fedora, and compresses the image.
-
-`image` only touches newly created image files; it never modifies host disks or EFI NVRAM. Local runs and `.github/workflows/build-image.yml` execute the same `./build.sh` commands.
-
-The SSC profile is provided by the versioned **gaokun3-sensors-config** package,
-pinned separately from the userspace bundle. The image supplies the existing
-RSCS.bin companion and chooses which services to enable. Rebuild rootfs before
-assembling an image after changing this pin.
+GitHub Actions uses the same CLI. Select the distro, desktop and platform package run ID; use the optional read-only PLATFORM_ARTIFACT_TOKEN secret only if cross-repository artifact downloads require it. The workflow uploads image artifacts by default.
 
 ## Configuration
 
-- `build.env`: Pins kernel repo/commit/DTB/cmdline, `gaokun3/packages` release tag/SHA-256, upstream distro sources, and partition sizes.
-- `packages/<distro>/<desktop>.txt`: Editable package lists for each distro and desktop combination.
-- `firmware/`: Local firmware files and `SHA256SUMS` (see [`firmware/README.md`](firmware/README.md)).
-- `board/`: Feature-organized board configuration (`audio/`, `bluetooth/`, `camera/`, `dracut/`, `fingerprint/`, `firstboot/`, `modules/`, `sddm/`, `sensors/`).
-- Optional environment variables:
-  - `WORKDIR`: Output and cache directory (default: `./out`).
-  - `JOBS`: Parallel build jobs for `kernel` (default: `nproc`).
-  - `KERN_SRC`: Override kernel checkout path.
-  - `CONTAINER_RUNTIME`: Override container CLI for Fedora rootfs (`docker` or `podman`, auto-detected by default).
+- build.env: exact kernel/firmware source and package versions, userspace release checksums, upstream distro sources and partition sizes.
+- packages/<distro>/<desktop>.txt: editable package lists.
+- board/: image-specific first-boot, SDDM and Fedora SELinux settings.
+- WORKDIR: build output directory (default ./out).
+- PLATFORM_PACKAGES_DIR: override the verified platform artifact directory.
+- CONTAINER_RUNTIME: Docker or Podman override for Fedora rootfs.
 
-Images keep upstream repositories, themes, and desktop defaults. No default user password or passwordless `sudo` is configured; GNOME uses GNOME Initial Setup, Fedora KDE uses Plasma Setup, and Ubuntu/Debian/Arch KDE run a `tty1` first-boot user prompt before the display manager, while `/etc/machine-id` is generated on first boot.
+No default user password, passwordless sudo, or desktop preference overrides are added. The previous staged-kernel builder remains accessible in Git history; this branch has only the native package path.
 
-## Desktop kernel migration
+## Outputs and updates
 
-See [DESKTOP-MIGRATION.md](DESKTOP-MIGRATION.md) for the pinned baseline, downstream compatibility changes, rollback instructions and hardware regression checks. The existing package release remains pinned until the new packages are built and verified.
+Images, manifests and SHA256 files are in out/artifacts/. The runtime packages own their kernel, modules, DTB, firmware and board configuration. Install later matching native kernel packages with apt, dnf or pacman; do not install headers unless needed. Mount /boot/efi, keep the local cmdline and entry-token, and retain a known-good previous kernel and its modules. The package hook creates UKIs and does not change the existing systemd-boot selection policy. Firmware and support can be updated independently. Older images made with unmanaged copied files require migration testing; do not blindly overwrite distro-owned files.
 
-## Outputs
-
-Artifacts are written to `out/artifacts/` (or `$WORKDIR/artifacts/`):
-
-- `<distro>-<version>-<desktop>-gaokun3-<kernelrelease>.img` (raw GPT disk image)
-- `<distro>-<version>-<desktop>-gaokun3-<kernelrelease>.img.zst` (zstd-compressed image)
-- `<distro>-<version>-<desktop>-gaokun3-<kernelrelease>.sha256` (SHA-256 checksums for raw and compressed images)
-- `<distro>-<version>-<desktop>-gaokun3-<kernelrelease>.manifest.txt` (build metadata)
-
-A successful build only verifies image assembly; hardware functionality must be verified on device.
-
-## Updating an installed image (after validation)
-
-Install the matching runtime package set with apt, dnf or pacman. Do not install headers unless needed. On first migration from a legacy image install firmware, gaokun3-support, kernel image/modules and tracking package together; review any existing board conffile differences, retain local cmdline and entry-token, and ensure /boot/efi is mounted. Later kernel-only updates can omit firmware/support when their dependencies are already satisfied. The native transaction invokes gaokun3-uki, retains previous versioned modules/UKIs, and replaces the new UKI only after successful generation. Select the new entry in systemd-boot (the existing @saved policy is intentionally not overridden); retain a known-good old entry. A separate firmware upgrade triggers a refresh of installed packaged kernels. Unmanaged legacy kernels are not removed. Do not remove a running kernel. Signed repository/release publishing is not enabled by this validation migration.
-
-The package-mode image no longer replaces the distributor's SC8280XP ALSA UCM dispatcher. Gaokun3 support registers a card-specific UCM alias after matching the actual ALSA card name and driver. Existing local or distribution aliases are not overwritten. This lookup still requires physical hardware testing. The legacy fallback is unchanged.
+A successful CI build verifies package contents and image assembly, not physical hardware. Test boot, suspend/resume, audio (including both USB-C ports), Wi-Fi, Bluetooth, cameras, pen, sensors, fingerprint and VA-API on device before publishing.
