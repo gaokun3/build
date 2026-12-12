@@ -27,6 +27,9 @@ for cmd in parted losetup mkfs.vfat mkfs.ext4 blkid rsync sha256sum zstd chroot 
   command -v "$cmd" >/dev/null 2>&1 || { echo "Missing required tool: $cmd" >&2; exit 1; }
 done
 
+UPDATE_KEY="$REPO_DIR/board/repo/gaokun3.asc"
+printf '%s  %s\n' "$UPDATE_REPO_KEY_SHA256" "$UPDATE_KEY" | sha256sum -c -
+
 WORKDIR="${WORKDIR:-$REPO_DIR/out}"
 mkdir -p "$WORKDIR"
 WORKDIR="$(cd -- "$WORKDIR" && pwd)"
@@ -88,6 +91,7 @@ LOOP=""
 MNT="$(mktemp -d "$WORKDIR/mnt.XXXXXX")"
 cleanup() {
   set +e
+  if [[ "$DISTRO" == arch ]]; then umount "$MNT/etc/pacman.d/gnupg" 2>/dev/null || true; fi
   umount "$MNT/dev/pts" 2>/dev/null || true
   umount "$MNT/dev" 2>/dev/null || true
   umount "$MNT/proc" 2>/dev/null || true
@@ -119,7 +123,7 @@ mount "${LOOP}p1" "$MNT/boot/efi"
 
 echo "==> Copying rootfs into image"
 rsync -aHAX --numeric-ids \
-  --exclude='/proc/*' --exclude='/sys/*' --exclude='/dev/*' --exclude='/run/*' \
+  --exclude='/etc/pacman.d/gnupg' --exclude='/proc/*' --exclude='/sys/*' --exclude='/dev/*' --exclude='/run/*' \
   "$ROOTFS_DIR/" "$MNT/"
 chown root:root "$MNT"
 chmod 0755 "$MNT"
@@ -132,6 +136,13 @@ mount -t proc proc "$MNT/proc"
 mount -t sysfs sys "$MNT/sys"
 mount -t tmpfs tmpfs "$MNT/run"
 
+# Use the bootstrap keyring only in RAM during the local package transaction.
+if [[ "$DISTRO" == arch ]]; then
+  install -d -m 0700 "$MNT/etc/pacman.d/gnupg"
+  mount -t tmpfs -o mode=0700 tmpfs "$MNT/etc/pacman.d/gnupg"
+  cp -a "$ROOTFS_DIR/etc/pacman.d/gnupg/." "$MNT/etc/pacman.d/gnupg/"
+fi
+
 echo "==> Installing native Gaokun3 runtime packages ($KREL; no headers)"
 python3 "$REPO_DIR/scripts/platform-packages.py" install "$PLATFORM_DIR" "$DISTRO" "$KERNEL_COMMIT" "$PLATFORM_FIRMWARE_COMMIT" "$PLATFORM_KERNEL_RELEASE" "$PLATFORM_FIRMWARE_VERSION" "$PLATFORM_SUPPORT_VERSION" --root "$MNT"
 # The support package registers per-card UCM aliases at device discovery.
@@ -141,6 +152,54 @@ test -s "$MNT/usr/lib/udev/rules.d/90-gaokun3-ucm.rules"
 test -s "$MNT/usr/lib/modules/$KREL/vmlinuz"
 test -d "$MNT/usr/lib/modules/$KREL/kernel"
 test -s "$MNT/usr/lib/modules/$KREL/dtb/$KERNEL_DTB"
+# Configure future updates only after the pinned local installation.
+case "$DISTRO" in
+  ubuntu|debian)
+    install -Dm0644 "$UPDATE_KEY" "$MNT/usr/share/keyrings/gaokun3.asc"
+    install -d "$MNT/etc/apt/sources.list.d"
+    printf 'deb [arch=arm64 signed-by=/usr/share/keyrings/gaokun3.asc] %s/apt/ ./\n' \
+      "$UPDATE_REPO_URL" > "$MNT/etc/apt/sources.list.d/gaokun3.list"
+    ;;
+  fedora)
+    install -Dm0644 "$UPDATE_KEY" "$MNT/etc/pki/rpm-gpg/RPM-GPG-KEY-gaokun3"
+    install -d "$MNT/etc/yum.repos.d"
+    cat > "$MNT/etc/yum.repos.d/gaokun3.repo" <<EOF
+[gaokun3]
+name=Gaokun3 platform packages
+baseurl=$UPDATE_REPO_URL/rpm/
+enabled=1
+gpgcheck=1
+repo_gpgcheck=1
+gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-gaokun3
+EOF
+    ;;
+  arch)
+    umount "$MNT/etc/pacman.d/gnupg"
+    install -Dm0644 "$UPDATE_KEY" "$MNT/usr/share/gaokun3/gaokun3.asc"
+    install -Dm0755 "$REPO_DIR/board/repo/gaokun3-pacman-init" "$MNT/usr/lib/gaokun3/pacman-init"
+    cat >> "$MNT/etc/pacman.conf" <<EOF
+
+[gaokun3]
+SigLevel = Required TrustedOnly
+Server = $UPDATE_REPO_URL/arch/
+EOF
+    cat > "$MNT/etc/systemd/system/gaokun3-pacman-init.service" <<EOF
+[Unit]
+Description=Initialize per-device Pacman trust for Gaokun3
+ConditionPathExists=!/etc/pacman.d/gnupg/gaokun3-ready
+After=systemd-random-seed.service
+Before=display-manager.service getty.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/gaokun3/pacman-init $UPDATE_REPO_FINGERPRINT
+
+[Install]
+WantedBy=multi-user.target
+EOF
+    ;;
+esac
+
 # Fedora SELinux: allow fprintd to use the gaokun3 fingerprint device and GPIO reset.
 if [[ "$DISTRO" == "fedora" ]]; then
   install -d "$MNT/usr/share/gaokun3/selinux"
@@ -219,6 +278,7 @@ chroot "$MNT" /usr/bin/env LC_ALL=C KREL="$KREL" DISTRO="$DISTRO" DESKTOP="$DESK
 
 if [[ "$DISTRO" == "fedora" ]]; then
   rpm --rebuilddb
+  rpm --import /etc/pki/rpm-gpg/RPM-GPG-KEY-gaokun3
   (
     cd /usr/share/gaokun3/selinux
     checkmodule -M -m -o /tmp/gaokun3_fprint.mod gaokun3_fprint.te
@@ -246,6 +306,10 @@ case "${DISTRO}:${DESKTOP}" in
     ;;
 esac
 
+if [[ "$DISTRO" == arch ]]; then
+  test -z "$(find /etc/pacman.d/gnupg -mindepth 1 -print -quit)"
+  systemctl enable gaokun3-pacman-init.service
+fi
 systemctl enable NetworkManager.service patch-nvm-bdaddr.service
 for unit in ssh.service sshd.service bluetooth.service firewalld.service tuned.service systemd-resolved.service qrtr-ns.service pd-mapper.service hexagonrpcd.service; do
   if [[ ( -f "/usr/lib/systemd/system/$unit" && ! -L "/usr/lib/systemd/system/$unit" ) || ( -f "/etc/systemd/system/$unit" && ! -L "/etc/systemd/system/$unit" ) ]]; then
@@ -340,6 +404,7 @@ fi
 BUILD_COMMIT="$(git -C "$REPO_DIR" rev-parse --short HEAD 2>/dev/null || echo unknown)"
 RAW_SIZE="$(stat -c '%s' "$IMAGE_RAW")"
 
+PACKAGES_SHA_VAR="PACKAGES_SHA256_${DISTRO^^}"
 cat > "$MANIFEST_FILE" <<EOF
 image_name=${IMAGE_NAME}
 distro=${DISTRO}
@@ -353,6 +418,10 @@ kernel_defconfig=${KERNEL_DEFCONFIG}
 kernel_release=${KREL}
 kernel_dtb=${KERNEL_DTB}
 packages_release=${PACKAGES_RELEASE}
+packages_sha256=${!PACKAGES_SHA_VAR}
+update_repo_url=$UPDATE_REPO_URL
+update_repo_fingerprint=$UPDATE_REPO_FINGERPRINT
+update_repo_key_sha256=$UPDATE_REPO_KEY_SHA256
 sensors_config_release=${SENSORS_CONFIG_RELEASE}
 sensors_config_sha256=${!SENSOR_SHA_VAR}
 firmware_commit=${PLATFORM_FIRMWARE_COMMIT}
@@ -371,6 +440,20 @@ raw_size_bytes=${RAW_SIZE}
 compressed_image=$(basename "$IMAGE_ZST")
 compressed_size_bytes=${ZST_SIZE}
 EOF
+
+if [[ -z "${PLATFORM_PACKAGES_DIR:-}" ]]; then
+  cat >> "$MANIFEST_FILE" <<EOF
+platform_source=release
+platform_kernel_tag=$PLATFORM_KERNEL_TAG
+platform_kernel_manifest_sha256=$PLATFORM_KERNEL_MANIFEST_SHA256
+platform_firmware_tag=$PLATFORM_FIRMWARE_TAG
+platform_firmware_manifest_sha256=$PLATFORM_FIRMWARE_MANIFEST_SHA256
+platform_support_tag=$PLATFORM_SUPPORT_TAG
+platform_support_manifest_sha256=$PLATFORM_SUPPORT_MANIFEST_SHA256
+EOF
+else
+  echo "platform_source=local" >> "$MANIFEST_FILE"
+fi
 
 if [[ -n "${SUDO_UID:-}" && -n "${SUDO_GID:-}" ]]; then
   if [[ "${SKIP_COMPRESS:-0}" == "1" ]]; then

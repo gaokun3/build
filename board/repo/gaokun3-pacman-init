@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+set -euo pipefail
+# Each device creates its own local signing identity.
+pacman-key --init
+pacman-key --populate archlinuxarm
+pacman-key --add /usr/share/gaokun3/gaokun3.asc
+pacman-key --lsign-key "$1"
+touch /etc/pacman.d/gnupg/gaokun3-ready
