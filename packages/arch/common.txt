@@ -26,6 +26,7 @@ mesa
 vulkan-freedreno
 power-profiles-daemon
 xorg-xwayland
+gst-plugins-base
 gst-plugins-bad
 gst-plugin-pipewire
 noto-fonts
