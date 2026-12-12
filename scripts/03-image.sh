@@ -115,7 +115,7 @@ mount "${LOOP}p1" "$MNT/boot/efi"
 
 echo "==> Copying rootfs into image"
 rsync -aHAX --numeric-ids \
-  --exclude='/etc/pacman.d/gnupg' --exclude='/proc/*' --exclude='/sys/*' --exclude='/dev/*' --exclude='/run/*' \
+  --exclude='/etc/pacman.d/gnupg' --exclude='/var/cache/pacman/pkg/*' --exclude='/proc/*' --exclude='/sys/*' --exclude='/dev/*' --exclude='/run/*' \
   "$ROOTFS_DIR/" "$MNT/"
 chown root:root "$MNT"
 chmod 0755 "$MNT"
