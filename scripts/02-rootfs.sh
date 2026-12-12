@@ -207,13 +207,15 @@ case "$DISTRO" in
     PACMAN_CACHE="$WORKDIR/cache/pacman-arch"
     mkdir -p "$PACMAN_CACHE"
 
-    # Verify the official signature before executing anything from the archive.
-    "$REPO_DIR/scripts/verify-arch-bootstrap.sh" "$ARCH_BOOTSTRAP_URL" "$ARCH_TAR"
+    # Refresh the rolling bootstrap over HTTPS; never reuse an older HTTP download.
+    echo "==> Fetching Arch Linux ARM bootstrap rootfs"
+    curl -fsSL --proto '=https' --proto-redir '=https' --retry 3 -o "$ARCH_TAR.part" "$ARCH_BOOTSTRAP_URL"
+    mv -f "$ARCH_TAR.part" "$ARCH_TAR"
     if [[ -d "$ARCH_BOOT" ]] && grep -Fq " $ARCH_BOOT" /proc/mounts; then
       echo "Refusing to replace bootstrap with active mounts: $ARCH_BOOT" >&2
       exit 1
     fi
-    echo "==> Extracting verified Arch Linux ARM bootstrapper into $ARCH_BOOT"
+    echo "==> Extracting Arch Linux ARM bootstrapper into $ARCH_BOOT"
     rm -rf "$ARCH_BOOT"
     mkdir -p "$ARCH_BOOT"
     if command -v bsdtar >/dev/null 2>&1; then

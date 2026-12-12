@@ -14,7 +14,7 @@
 - `build.env`: Pinned upstream commits, URLs, checksums, and partition sizes.
 - `scripts/`: Linear stage scripts (`01-platform.sh`, `02-rootfs.sh`, `03-image.sh`).
 - `packages/<distro>/<desktop>.txt`: Plain, user-editable package lists.
-- Platform packages: consume the pinned independent public kernel, modules, firmware and support releases from `gaokun3/packages`, checking the manifest SHA256 and each package. Do not copy firmware or compile kernels in this repository.
+- Platform packages: consume the pinned independent public kernel, modules, firmware and support releases from `gaokun3/packages`, checking the manifest SHA256 and each package. Do not copy firmware or compile kernels in this repository. Keep Arch bootstrap on the upstream HTTPS latest URL; pin project-owned Release manifests and package checksums.
 - `board/`: Image-specific settings only (`firstboot/`, `sddm/`, `selinux/`). Hardware settings belong to native support packages.
 
 ## Coding Style
