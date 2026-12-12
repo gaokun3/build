@@ -1,5 +1,11 @@
-# ubuntu base and shared desktop packages
+# Gaokun3 packages
 linux-gaokun3
+gaokun3-userspace
+
+# Ubuntu base and shared desktop packages
+fprintd
+git
+htop
 ubuntu-minimal
 ubuntu-standard
 systemd-boot-efi

@@ -50,7 +50,7 @@ UPDATE_KEY="$REPO_DIR/board/repo/gaokun3.asc"
 printf '%s  %s\n' "$UPDATE_REPO_KEY_SHA256" "$UPDATE_KEY" | sha256sum -c -
 PACKAGES=()
 declare -A seen=()
-for list in "$REPO_DIR/packages"/{common,"$DISTRO/common","$DISTRO/$DESKTOP"}.txt; do
+for list in "$REPO_DIR/packages/$DISTRO"/{common,"$DESKTOP"}.txt; do
   while IFS= read -r line || [[ -n "$line" ]]; do
     line="${line%%#*}"
     line="${line#"${line%%[![:space:]]*}"}"

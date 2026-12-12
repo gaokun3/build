@@ -38,11 +38,10 @@ sudo ./build.sh image ubuntu gnome
 
 | 文件 | 适用范围 |
 | --- | --- |
-| [packages/common.txt](packages/common.txt) | 全部八个镜像，含 `gaokun3-userspace`、`fprintd` |
-| `packages/<distro>/common.txt` | 该发行版的两个桌面。Ubuntu、Debian、Arch 用 `linux-gaokun3`，Fedora 用 `kernel-gaokun3` |
+| `packages/<distro>/common.txt` | 该发行版的两个桌面。内核跟踪包和 `gaokun3-userspace` 写在 `# Gaokun3 packages` 下，空一行后再列 `fprintd` 等发行版软件。 |
 | `packages/<distro>/<desktop>.txt` | 特定桌面的软件，如 Plasma 的网络管理工具 |
 
-内核跟踪包会带入运行时、固件和板级支持，头文件按需安装。[用户态元包](https://github.com/gaokun3/packages/blob/main/userspace.json) 会带入对应的驱动、库和 `gaokun3-sensors-config`。硬件依赖变化时修改元包配方。常规软件包更新只需部署新版签名源。要让新镜像包含更新，从 `rootfs` 重新构建即可。
+[packages](packages) 下各发行版独立维护清单。要给全部镜像添加软件，请修改四份 `common.txt`。内核跟踪包（Ubuntu、Debian、Arch 用 `linux-gaokun3`，Fedora 用 `kernel-gaokun3`）会带入运行时、固件和板级支持，头文件按需安装。Fedora 还显式指定 `pd-mapper` 以安装映射服务。[用户态元包](https://github.com/gaokun3/packages/blob/main/userspace.json) 会带入对应的驱动、库和 `gaokun3-sensors-config`。硬件依赖变化时修改元包配方。常规软件包更新只需部署新版签名源。要让新镜像包含更新，从 `rootfs` 重新构建即可。
 
 [build.env](build.env) 管理发行版引导源、分区大小、内核设置、软件源地址、公钥指纹与哈希。镜像专用策略放在 `board/`。Ubuntu 和 Debian 共用基础索引，各自只启用匹配的用户态索引。Fedora 校验仓库元数据和包签名。Arch 使用临时构建密钥环，首次启动在设备上独立初始化。首次启动不联网升级。用户在设备上创建账户，镜像不预设密码或 SSH 主机密钥。
 

@@ -1,5 +1,11 @@
-# debian base and shared desktop packages
+# Gaokun3 packages
 linux-gaokun3
+gaokun3-userspace
+
+# Debian base and shared desktop packages
+fprintd
+git
+htop
 systemd-sysv
 sudo
 systemd-boot-efi

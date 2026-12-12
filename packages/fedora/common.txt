@@ -1,5 +1,12 @@
-# fedora base and shared desktop packages
+# Gaokun3 packages
 kernel-gaokun3
+gaokun3-userspace
+pd-mapper
+
+# Fedora base and shared desktop packages
+fprintd
+git
+htop
 @core
 @standard
 @base-graphical

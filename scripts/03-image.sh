@@ -232,6 +232,7 @@ chroot "$MNT" /usr/bin/env LC_ALL=C KREL="$KREL" DISTRO="$DISTRO" DESKTOP="$DESK
 
 if [[ "$DISTRO" == "fedora" ]]; then
   rpm --rebuilddb
+  rpm -q --whatprovides pd-mapper
   rpm --import /etc/pki/rpm-gpg/RPM-GPG-KEY-gaokun3
   (
     cd /usr/share/gaokun3/selinux
@@ -331,7 +332,8 @@ INVENTORY="$ARTIFACTS_DIR/$IMAGE_NAME.packages.txt"
 case "$DISTRO" in
   ubuntu|debian) chroot "$MNT" dpkg-query -W -f='${Package} ${Version}\n' ;;
   fedora) chroot "$MNT" rpm -qa --qf '%{NAME} %{EPOCHNUM}:%{VERSION}-%{RELEASE}\n' ;;
-  arch) chroot "$MNT" pacman -Q ;;
+  # The device keyring is initialized at first boot. Query only local metadata.
+  arch) chroot "$MNT" pacman --config /dev/null -Q ;;
 esac | LC_ALL=C sort > "$INVENTORY"
 for pkg in gaokun3-support gaokun3-userspace gaokun3-sensors-config libcamera-gaokun qcom-va-driver; do
   grep -E "^$pkg " "$INVENTORY"

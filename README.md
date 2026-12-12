@@ -34,11 +34,10 @@ The builder merges the following files in order and keeps the first occurrence o
 
 | File | What belongs here |
 | --- | --- |
-| [packages/common.txt](packages/common.txt) | All eight images, including `gaokun3-userspace` and `fprintd` |
-| `packages/<distro>/common.txt` | Both desktops, including `linux-gaokun3` on Ubuntu, Debian and Arch or `kernel-gaokun3` on Fedora |
+| `packages/<distro>/common.txt` | Both desktops of this distribution. Group the kernel tracking package and `gaokun3-userspace` under `# Gaokun3 packages`, followed by a blank line and distribution packages such as `fprintd`. |
 | `packages/<distro>/<desktop>.txt` | Desktop-specific packages, such as Plasma networking tools |
 
-The kernel tracking package pulls in the runtime, firmware and board support. Headers are optional. The [userspace metapackage](https://github.com/gaokun3/packages/blob/main/userspace.json) pulls in the matching drivers, libraries and `gaokun3-sensors-config`. Change hardware dependencies there. Regular package updates require only a signed repository update. Rebuild from `rootfs` to include them in a new image.
+Each distribution has its own list under [packages](packages). To add an application everywhere, edit all four `common.txt` files. The kernel tracking package (`linux-gaokun3` on Ubuntu, Debian and Arch, `kernel-gaokun3` on Fedora) pulls in the runtime, firmware and board support. Headers are optional. Fedora also requests `pd-mapper` explicitly so the desktop includes the service. The [userspace metapackage](https://github.com/gaokun3/packages/blob/main/userspace.json) pulls in the matching drivers, libraries and `gaokun3-sensors-config`. Change hardware dependencies there. Regular package updates require only a signed repository update. Rebuild from `rootfs` to include them in a new image.
 
 [build.env](build.env) contains the bootstrap sources, partition sizes, kernel settings, repository URL, fingerprint and key hash. `board/` holds image-specific policy. Ubuntu and Debian each use one userspace index alongside the shared APT index. Fedora verifies metadata and packages. Arch uses a temporary build keyring and initializes its own keyring on first boot. No network upgrade runs at first boot. Create the user account on the device. Images contain no preset password or SSH host keys.
 
