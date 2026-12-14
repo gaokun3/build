@@ -12,7 +12,7 @@
 ## Repository Layout
 
 - `build.sh rootfs` and `build.sh image` are the only build stages. CI and local builds must use the same commands.
-- Keep distro bootstraps, partition sizes, extra image arguments and signed source settings in build.env. Read board defaults from the installed gaokun3-support package. Keep the legacy fallback frozen. Never add individual platform or userspace Release downloads here.
+- Keep distro bootstraps, partition sizes and signed source settings in build.env. Read shared kernel arguments and DTB paths from the installed gaokun3-support package. Keep the legacy fallback frozen. Never add individual platform or userspace Release downloads here.
 - Read only packages/<distro>/common.txt followed by packages/<distro>/<desktop>.txt. Group Gaokun3 packages under their own comment, separated by a blank line from distribution packages. Put hardware dependencies in the gaokun3-userspace recipe in gaokun3/packages.
 - Install through signed native repositories. Keep APT suites separate and use a scoped key, DNF package and metadata checks, and Pacman database and package signatures. Exclude bootstrap keyrings from images.
 - Defer UKI creation until the new ESP and target cmdline exist. Verify the actual installed kernel, runtime files, package inventory and UKI. Keep desktop and first-boot policy under board/.

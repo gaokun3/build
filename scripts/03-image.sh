@@ -231,7 +231,7 @@ initrd_generator=dracut
 uki_generator=ukify
 EOF
 
-CMDLINE="root=UUID=${ROOT_UUID} rw ${KERNEL_CMDLINE_DEFAULT}${KERNEL_CMDLINE_EXTRA:+ $KERNEL_CMDLINE_EXTRA}"
+CMDLINE="root=UUID=${ROOT_UUID} rw ${KERNEL_CMDLINE_DEFAULT}"
 if [[ "$DISTRO" == "fedora" ]]; then
   CMDLINE="${CMDLINE} lsm=landlock,lockdown,yama,loadpin,safesetid,selinux,integrity,bpf"
 fi
