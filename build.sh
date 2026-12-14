@@ -6,8 +6,8 @@ REPO_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 usage() {
   cat <<'EOF'
 Usage:
-  sudo ./build.sh rootfs ubuntu|debian|fedora|arch gnome|kde
-  sudo ./build.sh image ubuntu|debian|fedora|arch gnome|kde
+  sudo ./build.sh rootfs ubuntu|debian|fedora|arch gnome|kde|minimal
+  sudo ./build.sh image ubuntu|debian|fedora|arch gnome|kde|minimal
 
 Optional environment variables:
   WORKDIR            Build output directory (default: ./out)

@@ -8,8 +8,8 @@ REPO_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 DISTRO="${1:-}"
 DESKTOP="${2:-}"
 
-if [[ ( "$DISTRO" != "ubuntu" && "$DISTRO" != "debian" && "$DISTRO" != "fedora" && "$DISTRO" != "arch" ) || ( "$DESKTOP" != "gnome" && "$DESKTOP" != "kde" ) ]]; then
-  echo "Supported targets: ubuntu|debian|fedora|arch with gnome|kde (got: '$DISTRO' '$DESKTOP')." >&2
+if [[ ( "$DISTRO" != "ubuntu" && "$DISTRO" != "debian" && "$DISTRO" != "fedora" && "$DISTRO" != "arch" ) || ( "$DESKTOP" != "gnome" && "$DESKTOP" != "kde" && "$DESKTOP" != "minimal" ) ]]; then
+  echo "Supported targets: ubuntu|debian|fedora|arch with gnome|kde|minimal (got: '$DISTRO' '$DESKTOP')." >&2
   exit 2
 fi
 
@@ -272,14 +272,16 @@ case "${DISTRO}:${DESKTOP}" in
   arch:kde)
     systemctl enable plasmalogin.service gaokun3-firstboot-user.service
     ;;
+  *:minimal)
+    ;;
 esac
 
 if [[ "$DISTRO" == arch ]]; then
   test -z "$(find /etc/pacman.d/gnupg -mindepth 1 -print -quit)"
   systemctl enable gaokun3-pacman-init.service
 fi
-systemctl enable NetworkManager.service patch-nvm-bdaddr.service
-for unit in ssh.service sshd.service bluetooth.service firewalld.service tuned.service systemd-resolved.service qrtr-ns.service pd-mapper.service hexagonrpcd.service; do
+systemctl enable patch-nvm-bdaddr.service
+for unit in NetworkManager.service ssh.service sshd.service bluetooth.service firewalld.service tuned.service systemd-resolved.service qrtr-ns.service pd-mapper.service hexagonrpcd.service; do
   if [[ ( -f "/usr/lib/systemd/system/$unit" && ! -L "/usr/lib/systemd/system/$unit" ) || ( -f "/etc/systemd/system/$unit" && ! -L "/etc/systemd/system/$unit" ) ]]; then
     systemctl enable "$unit"
   fi
@@ -297,7 +299,11 @@ for unit in systemd-pcrlock-firmware-code.service systemd-pcrlock-firmware-confi
     systemctl mask "$unit" || true
   fi
 done
-systemctl set-default graphical.target
+if [[ "$DESKTOP" == "minimal" ]]; then
+  systemctl set-default multi-user.target
+else
+  systemctl set-default graphical.target
+fi
 
 # Discard image-build SSH identities; distro keygen services generate per-device keys.
 rm -f /etc/ssh/ssh_host_*_key /etc/ssh/ssh_host_*_key.pub /etc/ssh/ssh_host_*_key-cert.pub

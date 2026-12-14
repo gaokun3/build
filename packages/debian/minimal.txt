@@ -1,0 +1,10 @@
+# Minimal headless profile for fast CI platform package validation
+linux-gaokun3
+gaokun3-userspace
+systemd-sysv
+systemd-boot-efi
+dracut
+ca-certificates
+e2fsprogs
+dosfstools
+locales

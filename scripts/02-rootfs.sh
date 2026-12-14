@@ -8,8 +8,8 @@ REPO_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 DISTRO="${1:-}"
 DESKTOP="${2:-}"
 
-if [[ ( "$DISTRO" != "ubuntu" && "$DISTRO" != "debian" && "$DISTRO" != "fedora" && "$DISTRO" != "arch" ) || ( "$DESKTOP" != "gnome" && "$DESKTOP" != "kde" ) ]]; then
-  echo "Supported targets: ubuntu|debian|fedora|arch with gnome|kde (got: '$DISTRO' '$DESKTOP')." >&2
+if [[ ( "$DISTRO" != "ubuntu" && "$DISTRO" != "debian" && "$DISTRO" != "fedora" && "$DISTRO" != "arch" ) || ( "$DESKTOP" != "gnome" && "$DESKTOP" != "kde" && "$DESKTOP" != "minimal" ) ]]; then
+  echo "Supported targets: ubuntu|debian|fedora|arch with gnome|kde|minimal (got: '$DISTRO' '$DESKTOP')." >&2
   exit 2
 fi
 
@@ -50,7 +50,12 @@ UPDATE_KEY="$REPO_DIR/board/repo/gaokun3.asc"
 printf '%s  %s\n' "$UPDATE_REPO_KEY_SHA256" "$UPDATE_KEY" | sha256sum -c -
 PACKAGES=()
 declare -A seen=()
-for list in "$REPO_DIR/packages/$DISTRO"/{common,"$DESKTOP"}.txt; do
+if [[ "$DESKTOP" == "minimal" ]]; then
+  PACKAGE_LISTS=("$REPO_DIR/packages/$DISTRO/minimal.txt")
+else
+  PACKAGE_LISTS=("$REPO_DIR/packages/$DISTRO/common.txt" "$REPO_DIR/packages/$DISTRO/$DESKTOP.txt")
+fi
+for list in "${PACKAGE_LISTS[@]}"; do
   while IFS= read -r line || [[ -n "$line" ]]; do
     line="${line%%#*}"
     line="${line#"${line%%[![:space:]]*}"}"
@@ -125,12 +130,17 @@ repo_gpgcheck=1
 gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-gaokun3
 EOF
     echo "==> Installing Fedora ${FEDORA_VERSION} packages via $CONTAINER_RUNTIME ($FEDORA_CONTAINER, ${#PACKAGES[@]} entries)"
+    FEDORA_WEAK_DEPS=True
+    if [[ "$DESKTOP" == "minimal" ]]; then
+      FEDORA_WEAK_DEPS=False
+    fi
     "$CONTAINER_RUNTIME" run --rm --privileged \
       -v "$ROOTFS_DIR:/target" \
       -v "$DNF_CACHE:/dnf-cache" \
       -v "$ROOTFS_DIR/etc/yum.repos.d/gaokun3.repo:/etc/yum.repos.d/gaokun3.repo:ro" \
       -v "$UPDATE_KEY:/etc/pki/rpm-gpg/RPM-GPG-KEY-gaokun3:ro" \
       -e GAOKUN3_UKI_DEFER=1 \
+      -e FEDORA_WEAK_DEPS="$FEDORA_WEAK_DEPS" \
       "$FEDORA_CONTAINER" \
       bash -euo pipefail -c '
         # Remove container-only language/doc limits before installing a full desktop rootfs.
@@ -143,7 +153,7 @@ EOF
           --setopt=keepcache=True \
           --setopt=tsflags= \
           --setopt=group_package_types=mandatory \
-          --setopt=install_weak_deps=True \
+          --setopt=install_weak_deps="${FEDORA_WEAK_DEPS}" \
           --exclude=kernel,kernel-core,kernel-modules,kernel-modules-core \
           -y install "${@:2}"
       ' -- "$FEDORA_VERSION" "${PACKAGES[@]}"
@@ -310,7 +320,11 @@ Pin: release o=Gaokun3
 Pin-Priority: 990
 EOF
 "${apt[@]}" update
-"${apt[@]}" install -y "${PACKAGES[@]}"
+if [[ "$DESKTOP" == "minimal" ]]; then
+  "${apt[@]}" install -y --no-install-recommends "${PACKAGES[@]}"
+else
+  "${apt[@]}" install -y "${PACKAGES[@]}"
+fi
 
 if [[ ( "$DISTRO" == "debian" || "$DISTRO" == "ubuntu" ) && -f "$ROOTFS_DIR/etc/locale.gen" ]]; then
   sed -i -E \

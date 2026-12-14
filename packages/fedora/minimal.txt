@@ -1,0 +1,13 @@
+# Minimal headless profile for fast CI platform package validation
+kernel-gaokun3
+gaokun3-userspace
+pd-mapper
+@core
+dracut
+systemd-boot-unsigned
+e2fsprogs
+dosfstools
+policycoreutils
+selinux-policy-targeted
+checkpolicy
+glibc-langpack-en
