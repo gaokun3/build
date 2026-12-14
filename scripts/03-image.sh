@@ -54,8 +54,9 @@ SUPPORT_VERSION="$(cat "$ROOTFS_DIR/usr/share/gaokun3/support-version")"
 
 # Read literal values without executing a target file on the build host.
 BOOT_ENV="$ROOTFS_DIR/usr/share/gaokun3/boot.env"
-if [[ ! -e "$BOOT_ENV" && "$SUPPORT_VERSION" == 1.0.0-[123] ]]; then
-  BOOT_ENV="$REPO_DIR/board/boot-legacy.env"
+if [[ ! -s "$BOOT_ENV" ]]; then
+  echo "Missing or empty $BOOT_ENV. Rebuild with 'sudo ./build.sh rootfs $DISTRO $DESKTOP'." >&2
+  exit 1
 fi
 KERNEL_DTB="$(sed -n 's/^KERNEL_DTB="\([^"]*\)"$/\1/p' "$BOOT_ENV")"
 KERNEL_CMDLINE_DEFAULT="$(sed -n 's/^KERNEL_CMDLINE_DEFAULT="\([^"]*\)"$/\1/p' "$BOOT_ENV")"
