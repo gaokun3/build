@@ -52,6 +52,18 @@ test ! -e "$ROOTFS_DIR/usr/lib/modules/$KREL/build"
 FW_VERSION="$(cat "$ROOTFS_DIR/usr/share/gaokun3/firmware-version")"
 SUPPORT_VERSION="$(cat "$ROOTFS_DIR/usr/share/gaokun3/support-version")"
 
+# Read literal values without executing a target file on the build host.
+BOOT_ENV="$ROOTFS_DIR/usr/share/gaokun3/boot.env"
+if [[ ! -e "$BOOT_ENV" && "$SUPPORT_VERSION" == 1.0.0-[123] ]]; then
+  BOOT_ENV="$REPO_DIR/board/boot-legacy.env"
+fi
+KERNEL_DTB="$(sed -n 's/^KERNEL_DTB="\([^"]*\)"$/\1/p' "$BOOT_ENV")"
+KERNEL_CMDLINE_DEFAULT="$(sed -n 's/^KERNEL_CMDLINE_DEFAULT="\([^"]*\)"$/\1/p' "$BOOT_ENV")"
+[[ "$KERNEL_DTB" =~ ^[a-zA-Z0-9_-]+/[a-zA-Z0-9._-]+\.dtb$ && -n "$KERNEL_CMDLINE_DEFAULT" && "$KERNEL_CMDLINE_DEFAULT" != *$'\n'* ]] || {
+  echo "Invalid board boot defaults in $BOOT_ENV" >&2
+  exit 1
+}
+
 mkdir -p "$ARTIFACTS_DIR"
 
 case "$DISTRO" in
@@ -219,7 +231,7 @@ initrd_generator=dracut
 uki_generator=ukify
 EOF
 
-CMDLINE="root=UUID=${ROOT_UUID} rw ${KERNEL_CMDLINE_EXTRA}"
+CMDLINE="root=UUID=${ROOT_UUID} rw ${KERNEL_CMDLINE_DEFAULT}${KERNEL_CMDLINE_EXTRA:+ $KERNEL_CMDLINE_EXTRA}"
 if [[ "$DISTRO" == "fedora" ]]; then
   CMDLINE="${CMDLINE} lsm=landlock,lockdown,yama,loadpin,safesetid,selinux,integrity,bpf"
 fi
