@@ -43,7 +43,7 @@ sudo ./build.sh image ubuntu gnome
 
 [packages](packages) 下各发行版独立维护清单。要给全部镜像添加软件，请修改四份 `common.txt`。内核跟踪包（Ubuntu、Debian、Arch 用 `linux-gaokun3`，Fedora 用 `kernel-gaokun3`）会带入运行时、固件和板级支持，头文件按需安装。Fedora 还显式指定 `pd-mapper` 以安装映射服务。[用户态元包](https://github.com/gaokun3/packages/blob/main/userspace.json) 会带入对应的驱动、库和 `gaokun3-sensors-config`。硬件依赖变化时修改元包配方。常规软件包更新只需部署新版签名源。要让新镜像包含更新，从 `rootfs` 重新构建即可。
 
-组装新镜像时，`image` 从 `/usr/share/gaokun3/boot.env` 读取 DTB 路径和板级启动参数。`gaokun3-support` 从 1.0.0-4 起提供此文件。如果旧构建目录中缺少该文件，请先运行 `sudo ./build.sh rootfs <发行版> <桌面>` 重建根文件系统，再运行 `image`。构建器补充根分区 UUID 和 `rw`，Fedora 还会追加 `lsm=` 参数。已安装系统通过 `/etc/kernel/cmdline` 自定义启动参数。
+组装新镜像时，`image` 从 `/usr/share/gaokun3/boot.env` 读取 DTB 路径和板级启动参数。`gaokun3-support` 从 1.0.0-4 起提供此文件。如果旧构建目录中缺少该文件，请先运行 `sudo ./build.sh rootfs <发行版> <桌面>` 重建根文件系统，再运行 `image`。构建器补充根分区 UUID 和 `rw`，Fedora 还会追加 `lsm=` 参数。已安装系统通过 `/etc/kernel/cmdline` 自定义启动参数。按需安装可选包 `gaokun3-el2` 后会新增并存的 `[EL2/KVM]` UKI 启动项，并在生成 EL2 UKI 时仅剥离 `arm64.nopauth` 以启用硬件 PAC，同时原样保留默认 EL1 启动项。
 
 [build.env](build.env) 管理发行版引导源、分区大小、软件源地址、公钥指纹与哈希。镜像专用策略放在 `board/`。Ubuntu 和 Debian 共用基础索引，各自只启用匹配的用户态索引。Fedora 校验仓库元数据和包签名。Arch 使用临时构建密钥环，首次启动在设备上独立初始化。首次启动不联网升级。用户在设备上创建账户，镜像不预设密码或 SSH 主机密钥。
 
