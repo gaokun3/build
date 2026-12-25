@@ -247,6 +247,11 @@ if [[ "$DISTRO" == "fedora" ]]; then
   rpm --rebuilddb
   rpm -q --whatprovides pd-mapper
   rpm --import /etc/pki/rpm-gpg/RPM-GPG-KEY-gaokun3
+  # DNF installroot skips Anaconda's fingerprint authentication setup.
+  if [[ "$DESKTOP" != "minimal" ]]; then
+    authselect enable-feature with-fingerprint
+    authselect check
+  fi
   (
     cd /usr/share/gaokun3/selinux
     checkmodule -M -m -o /tmp/gaokun3_fprint.mod gaokun3_fprint.te

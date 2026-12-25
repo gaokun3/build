@@ -5,6 +5,7 @@ pd-mapper
 
 # Fedora base and shared desktop packages
 fprintd
+fprintd-pam
 git
 htop
 @core
